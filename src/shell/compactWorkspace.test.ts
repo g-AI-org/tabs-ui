@@ -7,7 +7,7 @@ import {
   setWorkspaceSlotCollapsed,
   setWorkspaceSlotSize,
 } from "../windowing/core/workspaceState.js";
-import { foldWorkspace, forgetCompactWorkspaceTab, openTabInCompactWorkspace, restoreWorkspace } from "./compactWorkspace.js";
+import { foldWorkspace, forgetCompactWorkspaceTab, openTabInCompactWorkspace, restoreWorkspace, setCompactSlotCollapsed } from "./compactWorkspace.js";
 
 type TabId = "location" | "settings" | "map" | "debug";
 const definitions = ["location", "settings", "map", "debug"].map((id) => ({ id: id as TabId, label: id }));
@@ -156,5 +156,25 @@ describe("temporary compact workspace", () => {
     const result = openTabInCompactWorkspace(folded.state, folded.memory, "debug", "primary", definitions.filter(entry => entry.id !== "debug"));
     expect(result.state).toBe(folded.state);
     expect(result.memory).toBe(folded.memory);
+  });
+
+  it("tracks collapsed state per logical slot while folded and collapses the visible window when all sides are collapsed", () => {
+    for (const into of ["secondary", "primary"] as const) {
+      const folded = foldWorkspace(initial(), into);
+      // Initially primary is expanded and secondary is collapsed, so the visible window is expanded.
+      expect(folded.state[into].collapsed).toBe(false);
+      const bothCollapsed = setCompactSlotCollapsed(folded.state, folded.memory, "primary", true);
+      expect(bothCollapsed.state[into].collapsed).toBe(true);
+      expect(restoreWorkspace(bothCollapsed.state, bothCollapsed.memory)).toMatchObject({
+        primary: { collapsed: true },
+        secondary: { collapsed: true },
+      });
+      const rightExpanded = setCompactSlotCollapsed(bothCollapsed.state, bothCollapsed.memory, "secondary", false);
+      expect(rightExpanded.state[into].collapsed).toBe(false);
+      expect(restoreWorkspace(rightExpanded.state, rightExpanded.memory)).toMatchObject({
+        primary: { collapsed: true },
+        secondary: { collapsed: false },
+      });
+    }
   });
 });

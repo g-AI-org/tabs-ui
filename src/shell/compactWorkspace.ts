@@ -1,5 +1,5 @@
 import { availableWindowTabs } from "../windowing/core/tabRules.js";
-import { moveTabsBetweenWorkspaceSlots, openOrSelectTabInWorkspace, slotIdForOpenTab } from "../windowing/core/workspaceState.js";
+import { moveTabsBetweenWorkspaceSlots, openOrSelectTabInWorkspace, setWorkspaceSlotCollapsed, slotIdForOpenTab } from "../windowing/core/workspaceState.js";
 import type { WindowSlotId, WindowSlotState, WindowTabDefinition, WindowWorkspaceState } from "../windowing/core/types.js";
 
 type SlotPresentation<TabId extends string> = Pick<WindowSlotState<TabId>, "activeTab" | "collapsed">;
@@ -134,5 +134,55 @@ export function openTabInCompactWorkspace<TabId extends string>(
   return {
     state: opened,
     memory: { ...memory, primary: { ...memory.primary, tabs: [...memory.primary.tabs, tabId], activeTab: tabId } },
+  };
+}
+
+/**
+ * Minimizes or expands a logical slot while the workspace is folded into one
+ * window: keeps each logical side's collapsed state for when width returns and
+ * collapses the visible window only when every side with tabs is collapsed.
+ */
+export function setCompactSlotCollapsed<TabId extends string>(
+  state: WindowWorkspaceState<TabId>,
+  memory: CompactWorkspaceMemory<TabId>,
+  slotId: WindowSlotId,
+  collapsed: boolean,
+): { state: WindowWorkspaceState<TabId>; memory: CompactWorkspaceMemory<TabId> } {
+  if (memory.into === "primary") {
+    const opposite: WindowSlotId = slotId === "primary" ? "secondary" : "primary";
+    const next = setCompactSlotCollapsed(mirror(state), { ...memory, into: "secondary" }, opposite, collapsed);
+    return { state: mirror(next.state), memory: { ...next.memory, into: "primary" } };
+  }
+  const restored = restoreWorkspace(state, memory);
+  if (restored === state) {
+    const nextState = setWorkspaceSlotCollapsed(state, slotId, collapsed);
+    return {
+      state: nextState,
+      memory: {
+        ...memory,
+        primary: { ...memory.primary, collapsed: nextState.primary.collapsed },
+        secondary: { ...memory.secondary, collapsed: nextState.secondary.collapsed },
+        foldedSecondary: { activeTab: nextState.secondary.activeTab, collapsed: nextState.secondary.collapsed },
+      },
+    };
+  }
+  const primaryCollapsed = slotId === "primary" ? collapsed : restored.primary.collapsed;
+  const secondaryCollapsed = slotId === "secondary" ? collapsed : restored.secondary.collapsed;
+  const visibleCollapsed = !(
+    (restored.primary.tabs.length > 0 && !primaryCollapsed)
+    || (restored.secondary.tabs.length > 0 && !secondaryCollapsed)
+  );
+  const nextState: WindowWorkspaceState<TabId> = {
+    primary: state.primary.tabs.length > 0 ? { ...state.primary, collapsed: primaryCollapsed } : state.primary,
+    secondary: { ...state.secondary, collapsed: visibleCollapsed },
+  };
+  return {
+    state: nextState,
+    memory: {
+      ...memory,
+      primary: { ...memory.primary, collapsed: primaryCollapsed },
+      secondary: { ...memory.secondary, collapsed: secondaryCollapsed },
+      foldedSecondary: { activeTab: nextState.secondary.activeTab, collapsed: visibleCollapsed },
+    },
   };
 }

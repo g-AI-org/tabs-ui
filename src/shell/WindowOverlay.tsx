@@ -8,7 +8,7 @@ import { loadSavedWorkspace, saveWorkspace } from "../browser/workspace.js";
 import { browserOverlayGeometry, lowestSplitBand, publishSplitBand } from "../browser/overlay.js";
 import { resolveDockLayout, type DockLayoutMode, type DockResizePriority, type DockSide, type ToolbarEdgeChoice, type WorldEdges, type WorldPresentationChoice } from "./dockLayout.js";
 import { PresentationMenu } from "../windowing/react/presentationHold.js";
-import { foldWorkspace, restoreWorkspace, forgetCompactWorkspaceTab, openTabInCompactWorkspace, type CompactWorkspaceMemory } from "./compactWorkspace.js";
+import { foldWorkspace, restoreWorkspace, forgetCompactWorkspaceTab, openTabInCompactWorkspace, setCompactSlotCollapsed, type CompactWorkspaceMemory } from "./compactWorkspace.js";
 import { surfaceParticipates } from "./imageCompact.js";
 import { hideWorkspaceTabs, restoreWorkspaceTabs, type HiddenTab } from "../windowing/core/contextTabs.js";
 import { createWorkspaceSnapshotStore, workspaceSnapshotFields } from "../windowing/core/workspaceSnapshot.js";
@@ -595,6 +595,24 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
       if (beforeCloseTab(tabId) === false) return;
       updateWorkspace(closeTabInWorkspace(state, slotId, tabId));
     };
+    const setSlotCollapsed = (slotId: WindowSlotId, collapsed: boolean): void => {
+      const memory = compactMemory.current;
+      if (memory) {
+        const updated = setCompactSlotCollapsed(workspace.state, memory, slotId, collapsed);
+        compactMemory.current = updated.memory;
+        if (updated.state[memory.into].collapsed) {
+          if (memory.into === "primary") setPrimaryAddOpen(false);
+          else setSecondaryAddOpen(false);
+        }
+        workspace.setState(updated.state);
+        return;
+      }
+      if (collapsed) {
+        if (slotId === "primary") setPrimaryAddOpen(false);
+        else setSecondaryAddOpen(false);
+      }
+      workspace.setState(current => setWorkspaceSlotCollapsed(current, slotId, collapsed));
+    };
     overlayApiRef.current = {
       openOrSelectTab,
       openTabInSlot: openInSlot,
@@ -611,6 +629,7 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
         closeTab(tabId);
       },
       closeTab,
+      setSlotCollapsed,
     };
     return () => {
       overlayApiRef.current = null;

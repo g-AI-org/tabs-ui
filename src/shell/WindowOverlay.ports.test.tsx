@@ -222,3 +222,53 @@ it("keeps the default and manually chosen edges through phone and wide layouts",
   }
   expect(root.dataset.worldEdges).toBeUndefined();
 });
+
+it("minimizes and expands slots through the overlay handle in wide and compact layouts", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div"); document.body.append(host); const react = createRoot(host);
+  const api: { current: WindowOverlayHandle<"left" | "right"> | null } = { current: null };
+  let changeWidth: ((width: number) => void) | undefined;
+  const geometry: WindowOverlayGeometry = {
+    observeWidth(_element, listener) { changeWidth = listener; listener(1280); return () => {}; },
+    menuBottom: () => null,
+  };
+  try {
+    await act(async () => react.render(<WindowOverlay<"left" | "right">
+      tabDefinitions={[{ id: "left", label: "Left" }, { id: "right", label: "Right" }]} renderTabContent={(id) => <p>{id}</p>}
+      context={{ active: false, ready: true, baseOnlyTabs: new Set(), contextOnlyTabs: new Set(), entryTabId: "left" }}
+      restorableTabs={new Set()} storage={null} overlayApiRef={api}
+      geometry={geometry}
+      logSize={{ getWidth: () => null, subscribe: () => () => {} }}
+      layoutPort={{ publish() {}, clear() {} }}
+    />));
+    await act(async () => { api.current!.openTabInSlot("left", "primary"); api.current!.openTabInSlot("right", "secondary"); });
+    const panel = (side: string) => host.querySelector<HTMLElement>(`.foss-earth-dock-panel[data-side="${side}"]`)!;
+    expect(api.current!.workspace.getSnapshot().primary.collapsed).toBe(false);
+    expect(api.current!.workspace.getSnapshot().secondary.collapsed).toBe(false);
+
+    await act(async () => api.current!.setSlotCollapsed("secondary", true));
+    expect(api.current!.workspace.getSnapshot().secondary.collapsed).toBe(true);
+    expect(panel("right").dataset.collapsed).toBe("true");
+    expect(panel("left").dataset.collapsed).toBe("false");
+
+    await act(async () => api.current!.setSlotCollapsed("primary", true));
+    expect(api.current!.workspace.getSnapshot().primary.collapsed).toBe(true);
+    expect(panel("left").dataset.collapsed).toBe("true");
+
+    await act(async () => api.current!.setSlotCollapsed("secondary", false));
+    expect(api.current!.workspace.getSnapshot().secondary.collapsed).toBe(false);
+    expect(panel("right").dataset.collapsed).toBe("false");
+
+    // Compact phone layout: collapsing both logical sides collapses the single folded window.
+    await act(async () => changeWidth!(390));
+    expect(panel("right").dataset.collapsed).toBe("false");
+    await act(async () => api.current!.setSlotCollapsed("secondary", true));
+    expect(api.current!.workspace.getSnapshot().secondary.collapsed).toBe(true);
+    expect(panel("right").dataset.collapsed).toBe("true");
+    await act(async () => api.current!.setSlotCollapsed("primary", false));
+    expect(api.current!.workspace.getSnapshot().primary.collapsed).toBe(false);
+    expect(panel("right").dataset.collapsed).toBe("false");
+  } finally {
+    await act(async () => react.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  }
+});

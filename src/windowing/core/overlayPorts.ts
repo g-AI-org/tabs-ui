@@ -24,6 +24,8 @@ export interface WindowOverlayHandle<TabId extends string> {
   openTabInSlot(tabId: TabId, slotId: WindowSlotId): void;
   toggleTab(tabId: TabId): void;
   closeTab(tabId: TabId): void;
+  /** Minimizes (`true`) or expands (`false`) a window slot. */
+  setSlotCollapsed(slotId: WindowSlotId, collapsed: boolean): void;
   /** The committed logical workspace, for hosts whose content depends on both sides. */
   readonly workspace: WorkspaceSnapshotSource<TabId>;
 }
