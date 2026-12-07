@@ -65,6 +65,18 @@ export interface FossEarthBoot {
   fail(text: string): void;
 }
 
+/** Internal handle returned by `installBootTerminal` so dev-server status can drive the terminal before modules run. */
+export interface BootTerminalControl {
+  readonly boot: FossEarthBoot;
+  setLine(id: string, text: string, tone?: BootTone): void;
+  setProgress(fraction: number, busy?: boolean): void;
+  setNote(text: string): void;
+  onModuleError(handler: (script: HTMLScriptElement) => boolean | void): void;
+  isFinished(): boolean;
+  isFailed(): boolean;
+  isDownloadEnded(): boolean;
+}
+
 interface BootRecord {
   downloadMs: number;
   startupMs: number;
@@ -82,12 +94,12 @@ const megabytes = (bytes: number): string => bytes >= 1e6 ? `${(bytes / 1e6).toF
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 
 /** Runs from the page's HTML, right after the terminal's markup. */
-export function installBootTerminal(view: Window & typeof globalThis, graph: BootGraph | null): void {
+export function installBootTerminal(view: Window & typeof globalThis, graph: BootGraph | null): BootTerminalControl | null {
   const document = view.document;
   const root = document.getElementById(BOOT_TERMINAL_ID);
   const list = root?.querySelector("ol");
   const bar = root?.querySelector<HTMLElement>("[role=progressbar]");
-  if (!root || !list || !bar) return;
+  if (!root || !list || !bar) return null;
   const performance = view.performance;
   const now = (): number => performance.now();
   const recordKey = RECORD_KEY + view.location.pathname;
@@ -103,6 +115,22 @@ export function installBootTerminal(view: Window & typeof globalThis, graph: Boo
   let log: BootLog | null = null;
   let finished = false;
   let failed = false;
+  let downloadFloor = 0;
+  let busy = bar.hasAttribute("data-busy");
+  let moduleErrorHandler: ((script: HTMLScriptElement) => boolean | void) | null = null;
+  let noteEl = root.querySelector<HTMLElement>(".fe-boot__note");
+  const setNote = (text: string): void => {
+    if (!text) {
+      if (noteEl) noteEl.textContent = "";
+      return;
+    }
+    if (!noteEl) {
+      noteEl = document.createElement("p");
+      noteEl.className = "fe-boot__note";
+      bar.after(noteEl);
+    }
+    noteEl.textContent = text;
+  };
 
   const render = (line: Line): void => {
     line.row.dataset.tone = line.tone;
@@ -190,7 +218,7 @@ export function installBootTerminal(view: Window & typeof globalThis, graph: Boo
   };
   /** The bar weighs the download and the startup after it by how long each takes, and never goes back. */
   const progress = (): number => {
-    const download = downloadEnd !== null ? 1 : total > 0 ? doneBytes / total : sizes.size > 0 ? seen.size / sizes.size : 0;
+    const download = downloadEnd !== null ? 1 : total > 0 ? doneBytes / total : sizes.size > 0 ? seen.size / sizes.size : downloadFloor;
     const d = downloadMs(), s = record?.startupMs ?? DEFAULT_STARTUP_MS;
     shown = Math.max(shown, Math.min(1, (d * download + s * startup) / (d + s)));
     return shown;
@@ -203,7 +231,9 @@ export function installBootTerminal(view: Window & typeof globalThis, graph: Boo
     const fraction = progress();
     bar.setAttribute("aria-valuenow", String(Math.round(fraction * 100)));
     (bar.firstElementChild as HTMLElement | null)?.style.setProperty("--boot-progress", String(fraction));
-    if (downloadEnd === null && now() - textAt >= TEXT_EVERY_MS) {
+    if (busy && downloadEnd === null) bar.setAttribute("data-busy", "");
+    else bar.removeAttribute("data-busy");
+    if (downloadEnd === null && sizes.size > 0 && now() - textAt >= TEXT_EVERY_MS) {
       textAt = now();
       put("download", downloadText(), "info");
     }
@@ -221,6 +251,9 @@ export function installBootTerminal(view: Window & typeof globalThis, graph: Boo
     }
     downloadEnd = end || now();
     doneBytes = total;
+    busy = false;
+    bar.removeAttribute("data-busy");
+    setNote("");
     put("download", downloadText(), "success");
   };
   const pathOf = (url: string): string => {
@@ -260,11 +293,17 @@ export function installBootTerminal(view: Window & typeof globalThis, graph: Boo
   // A module the page needs that cannot be fetched stops the start before any app code can say so.
   view.addEventListener("error", event => {
     const target = event.target;
-    if (target instanceof view.HTMLScriptElement && target.type === "module") boot.fail("The app could not download. Check the connection, then reload the page.");
+    if (target instanceof view.HTMLScriptElement && target.type === "module") {
+      if (moduleErrorHandler?.(target) === true) return;
+      boot.fail("The app could not download. Check the connection, then reload the page.");
+    }
   }, true);
 
   const finish = (): void => {
     finished = true;
+    busy = false;
+    bar.removeAttribute("data-busy");
+    setNote("");
     view.clearInterval(tick);
     // The recovery's offer outlives the terminal: it goes when the app says it is ready.
     const offer = root.querySelector(".foss-earth-browser-recovery-offer");
@@ -308,10 +347,36 @@ export function installBootTerminal(view: Window & typeof globalThis, graph: Boo
         return;
       }
       failed = true;
+      busy = false;
+      bar.removeAttribute("data-busy");
+      setNote("");
       view.clearInterval(tick);
       put("failure", text, "error");
       root.setAttribute("data-failed", "");
     },
   };
   (view as unknown as Record<string, unknown>)[BOOT_TERMINAL_GLOBAL] = boot;
+  return {
+    boot,
+    setLine(id, text, tone = "info") {
+      if (finished || failed) return;
+      put(id, text, tone);
+    },
+    setProgress(fraction, isBusy) {
+      if (finished || failed) return;
+      if (typeof fraction === "number" && fraction >= 0 && fraction <= 1) downloadFloor = Math.max(downloadFloor, fraction);
+      if (typeof isBusy === "boolean") busy = isBusy;
+      schedule();
+    },
+    setNote(text) {
+      if (finished || failed) return;
+      setNote(text);
+    },
+    onModuleError(handler) {
+      moduleErrorHandler = handler;
+    },
+    isFinished: () => finished,
+    isFailed: () => failed,
+    isDownloadEnded: () => downloadEnd !== null,
+  };
 }

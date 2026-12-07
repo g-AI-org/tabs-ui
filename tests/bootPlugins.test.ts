@@ -136,6 +136,111 @@ describe("bootTerminal", () => {
     expect(themeWith({ "foss-earth.settings.v1": "{" })).toBeNull();
     expect(themeWith({})).toBeNull();
   });
+  it("tracks dev-server dependency optimization, defers app modules while busy, and omits dev code from builds", async () => {
+    const middlewares: ((req: unknown, res: unknown, next: () => void) => void)[] = [];
+    let resolveScan!: () => void;
+    let resolveBundle!: () => void;
+    const scanProcessing = new Promise<void>(resolve => { resolveScan = resolve; });
+    const bundleProcessing = new Promise<void>(resolve => { resolveBundle = resolve; });
+    const infoLogs: string[] = [];
+    const errorLogs: string[] = [];
+    const depsOptimizer: {
+      initState: string;
+      scanProcessing?: Promise<void>;
+      metadata: {
+        discovered: Record<string, { processing?: Promise<void> }>;
+        optimized: Record<string, Record<string, never>>;
+      };
+    } = {
+      initState: "initialized",
+      scanProcessing,
+      metadata: { discovered: {}, optimized: {} },
+    };
+    const fakeServer = {
+      config: {
+        logger: {
+          info: (msg: string) => { infoLogs.push(msg); },
+          error: (msg: string) => { errorLogs.push(msg); },
+        },
+      },
+      environments: { client: { depsOptimizer, moduleGraph: { urlToModuleMap: new Map() } } },
+      middlewares: { use: (fn: (req: unknown, res: unknown, next: () => void) => void) => { middlewares.push(fn); } },
+      close: async () => undefined,
+    };
+
+    const plugin = terminal({}, "/app/");
+    plugin.configureServer(fakeServer);
+    const devPage = `<!doctype html><html><head><meta charset="UTF-8"><script type="module" src="/app/@vite/client"></script><script type="module">import "/app/@react-refresh";</script></head><body><div id="root"></div><script type="module" src="/app/src/main.tsx"></script></body></html>`;
+
+    // While scanning, app entry module is deferred and Vite internal scripts remain immediate.
+    const scanningHtml = plugin.transformIndexHtml.handler(devPage, { path: "/index.html", server: fakeServer });
+    expect(scanningHtml).toContain("/app/@vite/client");
+    expect(scanningHtml).toContain("/app/@react-refresh");
+    expect(scanningHtml).not.toContain(`<script type="module" src="/app/src/main.tsx"></script>`);
+    expect(scanningHtml).toContain("Waiting for dev server: scanning project dependencies");
+    expect(scanningHtml).toContain("installBootDevStatus");
+    expect(scanningHtml).toContain(`"deferredModules":["/app/src/main.tsx"]`);
+
+    // JSON status endpoint reflects scanning -> bundling -> ready transitions and recent server errors.
+    const callStatus = (url: string) => {
+      let body = "";
+      let statusCode = 0;
+      const headers = new Map<string, string>();
+      let ended = false;
+      const listeners = new Map<string, (() => void)[]>();
+      const req = { url, method: "GET", httpVersionMajor: 2, on: (ev: string, fn: () => void) => { listeners.set(ev, [...(listeners.get(ev) ?? []), fn]); } };
+      const res = {
+        get writableEnded() { return ended; },
+        set statusCode(code: number) { statusCode = code; },
+        get statusCode() { return statusCode; },
+        setHeader: (k: string, v: string) => { headers.set(k.toLowerCase(), v); },
+        write: (chunk: string) => { body += chunk; },
+        end: (chunk = "") => { body += chunk; ended = true; },
+        on: () => undefined,
+      };
+      let nextCalled = false;
+      middlewares[0]!(req, res, () => { nextCalled = true; });
+      return { get statusCode() { return statusCode; }, headers, get body() { return body; }, get ended() { return ended; }, get nextCalled() { return nextCalled; } };
+    };
+
+    const s1 = callStatus("/app/__foss-earth/dev-status");
+    expect(s1.statusCode).toBe(200);
+    expect(JSON.parse(s1.body).phase).toBe("scanning");
+
+    // SSE stream stays open while scanning, omits HTTP/2-invalid connection header, and closes on ready.
+    const sse = callStatus("/app/__foss-earth/dev-status/stream");
+    expect(sse.statusCode).toBe(200);
+    expect(sse.headers.get("content-type")).toContain("text/event-stream");
+    expect(sse.headers.has("connection")).toBe(false);
+    expect(sse.ended).toBe(false);
+
+    // Transition to bundling, then ready.
+    depsOptimizer.scanProcessing = undefined;
+    depsOptimizer.metadata.discovered = { react: { processing: bundleProcessing } };
+    resolveScan();
+    await Promise.resolve();
+    expect(JSON.parse(callStatus("/app/__foss-earth/dev-status").body).phase).toBe("bundling");
+
+    depsOptimizer.metadata.discovered = {};
+    depsOptimizer.metadata.optimized = { react: {} };
+    resolveBundle();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(JSON.parse(callStatus("/app/__foss-earth/dev-status").body).phase).toBe("ready");
+    expect(sse.ended).toBe(true);
+    expect(infoLogs.some(line => line.includes("dependencies ready (1 pre-bundled"))).toBe(true);
+
+    // Once ready, HTML keeps <script type="module" src="/app/src/main.tsx"> immediate (no deferral).
+    const readyHtml = plugin.transformIndexHtml.handler(devPage, { path: "/index.html", server: fakeServer });
+    expect(readyHtml).toContain(`<script type="module" src="/app/src/main.tsx"></script>`);
+    expect(readyHtml).not.toContain(`"waiting":true`);
+
+    // Production builds omit dev status runtime completely.
+    const prodHtml = terminal().transformIndexHtml.handler(PAGE, built("/minneapolis/index.html", "assets/minneapolis-1.js"));
+    expect(prodHtml).not.toContain("installBootDevStatus");
+    expect(prodHtml).not.toContain("__foss-earth/dev-status");
+    await fakeServer.close();
+  });
 });
 
 describe("warmPages", () => {

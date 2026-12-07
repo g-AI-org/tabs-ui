@@ -149,6 +149,10 @@ export function browserRecovery(options = {}) {
   if (typeof appId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(appId)) throw new TypeError("browserRecovery appId must be a short lowercase identifier.");
   return {
     name: "foss-earth-browser-recovery",
+    configureServer() {
+      // Pre-transpile before the first HTML request so first paint never waits on tsc.
+      recoveryRuntime();
+    },
     transformIndexHtml() {
       const runtime = `"use strict";\n${recoveryRuntime()}\ninstallBrowserRecovery(document, ${JSON.stringify({ appId })});\n`;
       const jsonText = JSON.stringify(runtime).replace(/</g, "\\u003c");
@@ -286,6 +290,252 @@ function bootBase(base, pagePath) {
  * body, so they no longer hold back that first paint; its modules still wait
  * for them.
  */
+const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
+const DEV_STATUS_SUFFIX = "__foss-earth/dev-status";
+const DEV_STREAM_SUFFIX = "__foss-earth/dev-status/stream";
+const MODULE_SCRIPT_TAG = /<script\b([^>]*\btype=["']?module["']?[^>]*)>\s*<\/script>/gi;
+const SCRIPT_SRC_ATTR = /\bsrc=["']([^"']+)["']/i;
+const VITE_INTERNAL_MODULE = /(?:^|\/)(?:@vite\/|@react-refresh(?:\b|$))/;
+
+function clipServerError(message) {
+  const clean = String(message ?? "").replace(ANSI_ESCAPE, "").split(/\r?\n/).map(line => line.trim()).find(Boolean) ?? "";
+  return clean.length > 240 ? `${clean.slice(0, 237)}...` : clean;
+}
+
+/** Tracks Vite dev-server dependency optimization phases and streams status to the boot terminal. */
+function createDevStartupTracker(server) {
+  const startedAt = Date.now();
+  let busyStartedAt = null;
+  let sawBusy = false;
+  let readyLogged = false;
+  let lastError = null;
+  let lastErrorAt = 0;
+  let pollHandle = null;
+  const observedPromises = new WeakSet();
+  const streams = new Set();
+
+  const logger = server.config?.logger;
+  const origInfo = logger?.info?.bind(logger);
+  if (logger && typeof logger.error === "function") {
+    const origError = logger.error.bind(logger);
+    logger.error = (msg, opts) => {
+      const clipped = clipServerError(msg);
+      if (clipped) {
+        lastError = clipped;
+        lastErrorAt = Date.now();
+      }
+      return origError(msg, opts);
+    };
+  }
+
+  const getOptimizer = () => server.environments?.client?.depsOptimizer ?? null;
+
+  const watchPromise = promise => {
+    if (!promise || typeof promise.then !== "function" || observedPromises.has(promise)) return;
+    observedPromises.add(promise);
+    promise.then(() => broadcast(), () => broadcast());
+  };
+
+  const snapshot = () => {
+    const now = Date.now();
+    const optimizer = getOptimizer();
+    const transformedCount = server.environments?.client?.moduleGraph?.urlToModuleMap?.size ?? 0;
+    const error = lastError && now - lastErrorAt < 30_000 ? lastError : null;
+    if (!optimizer) {
+      return {
+        phase: "ready",
+        message: "Dev server ready",
+        reason: "Loading app modules from the dev server…",
+        elapsedMs: now - startedAt,
+        progress: 0.8,
+        discoveredCount: 0,
+        optimizedCount: 0,
+        transformedCount,
+        error,
+      };
+    }
+
+    const discovered = Object.values(optimizer.metadata?.discovered ?? {});
+    const optimized = Object.values(optimizer.metadata?.optimized ?? {});
+    const pending = discovered.filter(dep => dep && dep.processing);
+    const optimizedCount = optimized.length;
+    const discoveredCount = discovered.length;
+
+    let phase = "ready";
+    let message = "Dev server ready";
+    let reason = "Loading app modules from the dev server…";
+    let progress = 0.8;
+
+    if (optimizer.initState === "idle" || optimizer.initState === "initializing") {
+      phase = "initializing";
+      message = "preparing dependency cache";
+      reason = "The dev server is preparing its dependency cache before the app can start.";
+      progress = 0.08;
+    } else if (optimizer.scanProcessing) {
+      watchPromise(optimizer.scanProcessing);
+      phase = "scanning";
+      message = "scanning project dependencies";
+      reason = "Vite is scanning imports across the workspace so dependencies can be bundled.";
+      const elapsed = now - (busyStartedAt ?? startedAt);
+      progress = Number((0.10 + 0.30 * (1 - Math.exp(-elapsed / 1800))).toFixed(3));
+    } else if (pending.length > 0) {
+      for (const dep of pending) watchPromise(dep.processing);
+      const elapsed = now - (busyStartedAt ?? startedAt);
+      if (optimizedCount === 0) {
+        phase = "bundling";
+        message = discoveredCount > 0 ? `pre-bundling ${discoveredCount} dependencies` : "pre-bundling dependencies";
+        reason = "Vite is pre-bundling third-party dependencies for the browser.";
+        progress = Number((0.44 + 0.32 * (1 - Math.exp(-elapsed / 2500))).toFixed(3));
+      } else {
+        phase = "reoptimizing";
+        message = `updating dependency cache (${pending.length} new)`;
+        reason = "Vite found new dependencies and is updating its pre-bundled cache.";
+        progress = Number((0.50 + 0.25 * (1 - Math.exp(-elapsed / 2000))).toFixed(3));
+      }
+    }
+
+    if (phase !== "ready") {
+      if (!sawBusy) {
+        sawBusy = true;
+        busyStartedAt = now;
+      }
+      readyLogged = false;
+    } else if (sawBusy && !readyLogged) {
+      readyLogged = true;
+      if (optimizedCount > 0 && origInfo) {
+        const secs = Math.max(0.1, (now - (busyStartedAt ?? startedAt)) / 1000).toFixed(1);
+        origInfo(`[optimizer] dependencies ready (${optimizedCount} pre-bundled in ${secs} s)`, { timestamp: true });
+      }
+    }
+
+    return {
+      phase,
+      message,
+      reason,
+      elapsedMs: now - (busyStartedAt ?? startedAt),
+      progress,
+      discoveredCount,
+      optimizedCount,
+      transformedCount,
+      error,
+    };
+  };
+
+  const stopPollingIfIdle = () => {
+    if (streams.size === 0 && pollHandle !== null) {
+      clearInterval(pollHandle);
+      pollHandle = null;
+    }
+  };
+
+  const broadcast = () => {
+    const snap = snapshot();
+    if (streams.size === 0) return;
+    const payload = `data: ${JSON.stringify(snap)}\n\n`;
+    for (const res of [...streams]) {
+      try {
+        if (!res.writableEnded) res.write(payload);
+        if (snap.phase === "ready") {
+          streams.delete(res);
+          if (!res.writableEnded) res.end();
+        }
+      } catch {
+        streams.delete(res);
+      }
+    }
+    stopPollingIfIdle();
+  };
+
+  const ensurePolling = () => {
+    if (pollHandle !== null) return;
+    pollHandle = setInterval(broadcast, 200);
+    pollHandle.unref?.();
+  };
+
+  const closeAll = () => {
+    if (pollHandle !== null) {
+      clearInterval(pollHandle);
+      pollHandle = null;
+    }
+    for (const res of [...streams]) {
+      streams.delete(res);
+      try { if (!res.writableEnded) res.end(); } catch { /* ignore closing error */ }
+    }
+  };
+
+  const origClose = server.close?.bind(server);
+  if (origClose) {
+    server.close = async () => {
+      closeAll();
+      return origClose();
+    };
+  }
+  server.httpServer?.once("listening", () => {
+    // Attach to any cold-start scan/bundle started during server.listen().
+    snapshot();
+  });
+
+  const ensureInitStarted = () => {
+    const optimizer = getOptimizer();
+    if (optimizer && optimizer.initState === "idle" && typeof optimizer.init === "function") {
+      void Promise.resolve(optimizer.init()).finally(() => broadcast());
+    }
+  };
+
+  const handleRequest = (req, res, next, base) => {
+    const pathname = new URL(req.url ?? "/", "http://dev.invalid").pathname;
+    const prefix = base.endsWith("/") ? base : `${base}/`;
+    const isStatus = pathname === `/${DEV_STATUS_SUFFIX}` || pathname === `${prefix}${DEV_STATUS_SUFFIX}`;
+    const isStream = pathname === `/${DEV_STREAM_SUFFIX}` || pathname === `${prefix}${DEV_STREAM_SUFFIX}`;
+    if (!isStatus && !isStream) { next(); return; }
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.statusCode = 405;
+      res.end();
+      return;
+    }
+    ensureInitStarted();
+    const snap = snapshot();
+    res.setHeader("cache-control", "no-store");
+    if (isStatus) {
+      res.statusCode = 200;
+      res.setHeader("content-type", "application/json; charset=utf-8");
+      res.end(req.method === "HEAD" ? "" : `${JSON.stringify(snap)}\n`);
+      return;
+    }
+    res.statusCode = 200;
+    res.setHeader("content-type", "text/event-stream; charset=utf-8");
+    if ((req.httpVersionMajor ?? 1) < 2) res.setHeader("connection", "keep-alive");
+    res.flushHeaders?.();
+    if (req.method === "HEAD") { res.end(); return; }
+    res.write(`data: ${JSON.stringify(snap)}\n\n`);
+    if (snap.phase === "ready") {
+      res.end();
+      return;
+    }
+    streams.add(res);
+    const cleanup = () => {
+      streams.delete(res);
+      stopPollingIfIdle();
+    };
+    req.on("close", cleanup);
+    res.on("close", cleanup);
+    ensurePolling();
+  };
+
+  return { snapshot, ensureInitStarted, handleRequest, closeAll };
+}
+
+function deferAppModuleScripts(htmlSection, deferredModules) {
+  return htmlSection.replace(MODULE_SCRIPT_TAG, (tag, attrs) => {
+    const srcMatch = SCRIPT_SRC_ATTR.exec(attrs);
+    if (!srcMatch) return tag;
+    const src = srcMatch[1];
+    if (VITE_INTERNAL_MODULE.test(src)) return tag;
+    deferredModules.push(src);
+    return "";
+  });
+}
+
 export function bootTerminal(options = {}) {
   const theme = options.theme ?? "auto";
   if (theme !== "auto" && theme !== "dark") throw new TypeError('bootTerminal theme must be "auto" or "dark".');
@@ -293,11 +543,24 @@ export function bootTerminal(options = {}) {
   const pages = options.pages ?? (() => true);
   const waitFor = options.waitFor ?? [];
   let base = "/", root = process.cwd();
+  let activeTracker = null;
+  const trackers = new WeakMap();
   return {
     name: "foss-earth-boot-terminal",
     configResolved(config) {
       base = config.base ?? "/";
       root = config.root ?? root;
+    },
+    configureServer(server) {
+      // Pre-transpile inline runtimes before the first HTML request arrives.
+      bootStyle(theme);
+      inlineRuntime("../diagnostics/startupCheckpoint.ts", "Startup checkpoint runtime");
+      inlineRuntime("bootTerminal.ts", "The boot terminal's runtime");
+      inlineRuntime("bootDevStatus.ts", "The boot terminal's dev status runtime");
+      const tracker = createDevStartupTracker(server);
+      activeTracker = tracker;
+      trackers.set(server, tracker);
+      server.middlewares.use((req, res, next) => tracker.handleRequest(req, res, next, base));
     },
     transformIndexHtml: {
       order: "post",
@@ -315,22 +578,67 @@ export function bootTerminal(options = {}) {
           const own = new Set(bootGraph(ctx.bundle, ctx.chunk, [], root).map(([file]) => file));
           graph.preload = graph.files.filter(([file]) => !own.has(file)).sort((a, b) => b[1] - a[1]).map(([file]) => file);
         }
-        const runtime = `"use strict";(()=>{\n${inlineRuntime("../diagnostics/startupCheckpoint.ts", "Startup checkpoint runtime")}\ninstallEarlyStartupCheckpoint(window);\n${inlineRuntime("bootTerminal.ts", "The boot terminal's runtime")}\ninstallBootTerminal(window, ${JSON.stringify(graph).replace(/</g, "\\u003c")});\n})();`;
-        if (/<\/script|<!--/i.test(runtime)) throw new Error("The boot terminal's runtime cannot hold </script or <!--.");
-        const markup = `<div id="foss-earth-boot"><p class="fe-boot__title">${title}</p>`
-          + `<ol role="log" aria-label="Loading" aria-relevant="additions"><li data-id="download" data-tone="info">Downloading the app…</li></ol>`
-          + `<div class="fe-boot__bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>`
-          + `<noscript><p>This page needs JavaScript to start.</p></noscript></div>`;
+
         // The page's stylesheets move from <head> to the end of <body>.
         const head = html.slice(headOpen.index + headOpen[0].length, headClose);
         const sheets = [];
-        const keptHead = head.replace(/[ \t]*<link\b[^>]*\brel=["']?stylesheet\b[^>]*>[ \t]*\n?/gi, tag => { sheets.push(tag.trim()); return ""; });
+        let keptHead = head.replace(/[ \t]*<link\b[^>]*\brel=["']?stylesheet\b[^>]*>[ \t]*\n?/gi, tag => { sheets.push(tag.trim()); return ""; });
+        let body = html.slice(bodyOpen.index + bodyOpen[0].length, bodyClose);
+
+        const tracker = ctx.server ? (trackers.get(ctx.server) ?? activeTracker) : null;
+        let devSnap = null;
+        let devWaiting = false;
+        const deferredModules = [];
+        if (tracker) {
+          tracker.ensureInitStarted();
+          devSnap = tracker.snapshot();
+          if (devSnap.phase !== "ready") {
+            keptHead = deferAppModuleScripts(keptHead, deferredModules);
+            body = deferAppModuleScripts(body, deferredModules);
+            devWaiting = deferredModules.length > 0;
+          }
+        }
+
+        let devRuntime = "";
+        if (tracker && devSnap) {
+          const prefix = bootBase(base, ctx.path);
+          const devConfig = {
+            statusUrl: `${prefix}${DEV_STATUS_SUFFIX}`,
+            streamUrl: `${prefix}${DEV_STREAM_SUFFIX}`,
+            waiting: devWaiting,
+            ...(deferredModules.length ? { deferredModules } : {}),
+            initial: devSnap,
+          };
+          devRuntime = `\n${inlineRuntime("bootDevStatus.ts", "The boot terminal's dev status runtime")}\ninstallBootDevStatus(window, __bootCtrl, ${JSON.stringify(devConfig).replace(/</g, "\\u003c")});`;
+        }
+
+        const graphJson = JSON.stringify(graph).replace(/</g, "\\u003c");
+        const bootCall = devRuntime
+          ? `const __bootCtrl = installBootTerminal(window, ${graphJson});${devRuntime}`
+          : `installBootTerminal(window, ${graphJson});`;
+        const runtime = `"use strict";(()=>{\n${inlineRuntime("../diagnostics/startupCheckpoint.ts", "Startup checkpoint runtime")}\ninstallEarlyStartupCheckpoint(window);\n${inlineRuntime("bootTerminal.ts", "The boot terminal's runtime")}\n${bootCall}\n})();`;
+        if (/<\/script|<!--/i.test(runtime)) throw new Error("The boot terminal's runtime cannot hold </script or <!--.");
+
+        const initialLine = devWaiting && devSnap
+          ? `<li data-id="dev" data-tone="info">Waiting for dev server: ${escapeHtml(devSnap.message)}…</li>`
+          : `<li data-id="download" data-tone="info">Downloading the app…</li>`;
+        const initialPercent = devWaiting && devSnap ? Math.round(devSnap.progress * 100) : 0;
+        const barAttrs = devWaiting ? " data-busy" : "";
+        const barFill = devWaiting && devSnap ? ` style="--boot-progress:${devSnap.progress}"` : "";
+        const initialNote = devWaiting && devSnap
+          ? `<p class="fe-boot__note">${escapeHtml(devSnap.reason)} The app will start automatically once it finishes.</p>`
+          : "";
+        const markup = `<div id="foss-earth-boot"><p class="fe-boot__title">${title}</p>`
+          + `<ol role="log" aria-label="Loading" aria-relevant="additions">${initialLine}</ol>`
+          + `<div class="fe-boot__bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${initialPercent}"${barAttrs}><span${barFill}></span></div>`
+          + initialNote
+          + `<noscript><p>This page needs JavaScript to start.</p></noscript></div>`;
+
         // Right after <meta charset>, which must stay within the first 1024 bytes.
         const charset = keptHead.match(/<meta\s+charset=[^>]*>/i);
         const at = charset ? charset.index + charset[0].length : 0;
         const headStart = `<style id="foss-earth-boot-style">${bootStyle(theme)}</style><script>${BOOT_HEAD_SCRIPT}</script>`;
         const newHead = keptHead.slice(0, at) + headStart + keptHead.slice(at);
-        const body = html.slice(bodyOpen.index + bodyOpen[0].length, bodyClose);
         return html.slice(0, headOpen.index + headOpen[0].length) + newHead + html.slice(headClose, bodyOpen.index + bodyOpen[0].length)
           + markup + `<script>${runtime}</script>` + body + sheets.map(tag => `${tag}\n`).join("") + html.slice(bodyClose);
       },
