@@ -16,6 +16,7 @@ export * from "./clipboard.js";
 export * from "./log.js";
 export * from "./reportPorts.js";
 export * from "./theme.js";
+export * from "./uiType.js";
 export * from "./overlay.js";
 export * from "./viewportInsets.js";
 export * from "./deviceContext.js";

@@ -60,21 +60,59 @@ async function click(target: Element | null) {
   await act(async () => (target as HTMLElement).click());
 }
 
-it("opens a real New tab page by default and replaces it with an available tab on the same side", async () => {
+it("opens a real New tab page by default, grays out open tabs, and replaces it with a newly opened tab on the same side", async () => {
   const { host, changes, workspace } = await mount();
   await click(host.querySelector(".foss-earth-tab-add"));
   expect(host.querySelector('[data-new-tab="true"]')?.textContent).toContain("New tab");
   expect(document.querySelector('[role="menu"]')).toBeNull();
-  const choices = host.querySelectorAll<HTMLButtonElement>(".foss-earth-new-tab-choice");
-  expect([...choices].map(button => button.textContent)).toEqual(["Interface settings"]);
+  const tabChoices = [...host.querySelectorAll<HTMLButtonElement>(".foss-earth-new-tab-choice[data-tab-id]")];
+  expect(tabChoices.map(button => [button.textContent, button.dataset.open])).toEqual([
+    ["Map", "true"],
+    ["Attitude", "true"],
+    ["Interface settings", undefined],
+  ]);
   expect(host.querySelector("[data-content]")).toBeNull();
   // The transient picker never enters persisted host tabs.
   expect(changes).not.toHaveBeenCalled();
-  await click(choices[0]);
+  await click(host.querySelector('.foss-earth-new-tab-choice[data-tab-id="settings"]'));
   expect(host.querySelector("[data-new-tab]")).toBeNull();
   expect(host.querySelector('[data-content="settings"]')).not.toBeNull();
   expect(workspace().primary.tabs).toEqual(["map", "settings"]);
   expect(workspace().secondary.tabs).toEqual(["attitude"]);
+});
+
+it("keeps all open tabs visible and grayed out in New tab, and switches to them in their current panel when clicked", async () => {
+  const { host, workspace } = await mount({
+    state: createWindowWorkspaceState<Tab>({
+      primary: { tabs: ["map", "settings"], activeTab: "settings" },
+      secondary: { tabs: ["attitude"], collapsed: true },
+    }),
+  });
+  await click(host.querySelector(".foss-earth-tab-add"));
+  const tabChoices = [...host.querySelectorAll<HTMLButtonElement>(".foss-earth-new-tab-choice[data-tab-id]")];
+  expect(tabChoices.map(button => [button.textContent, button.dataset.open])).toEqual([
+    ["Map", "true"],
+    ["Attitude", "true"],
+    ["Interface settings", "true"],
+  ]);
+  expect(host.textContent).not.toContain("All tabs open");
+
+  // Clicking an open tab in this panel selects it in place without reordering and closes New tab.
+  await click(host.querySelector('.foss-earth-new-tab-choice[data-tab-id="map"]'));
+  expect(host.querySelector("[data-new-tab]")).toBeNull();
+  expect(workspace().primary.tabs).toEqual(["map", "settings"]);
+  expect(workspace().primary.activeTab).toBe("map");
+  expect(workspace().secondary.collapsed).toBe(true);
+
+  // Clicking an open tab in the other panel selects and expands it there without moving it.
+  await click(host.querySelector(".foss-earth-tab-add"));
+  await click(host.querySelector('.foss-earth-new-tab-choice[data-tab-id="attitude"]'));
+  expect(host.querySelector("[data-new-tab]")).toBeNull();
+  expect(workspace().primary.tabs).toEqual(["map", "settings"]);
+  expect(workspace().primary.activeTab).toBe("map");
+  expect(workspace().secondary.tabs).toEqual(["attitude"]);
+  expect(workspace().secondary.activeTab).toBe("attitude");
+  expect(workspace().secondary.collapsed).toBe(false);
 });
 
 it("selects the picker once, returns to the existing active tab without minimizing, and closes independently", async () => {

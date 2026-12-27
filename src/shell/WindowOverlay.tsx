@@ -783,7 +783,7 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
           menuBottom={geometry.menuBottom}
           onHoldPresentation={presentation ? setHoldAt : undefined}
           joined={joined !== null}
-          onActivate={(tabId) => activateSide(slotId, tabId)}
+          onActivate={(tabId, targetSlotId) => activateSide(targetSlotId ?? slotId, tabId)}
         />;
       })}
       {joined && surfaces && overlayElement ? (

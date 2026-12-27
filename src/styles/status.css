@@ -1,8 +1,8 @@
 /* Generic report, review and status layouts; hosts own feature data. */
-.foss-earth-test-feedback { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; max-width: 100%; font-size: 12px; }
+.foss-earth-test-feedback { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; max-width: 100%; font-size: calc(12px * var(--ui-font-scale, 1)); }
 .foss-earth-test-feedback [hidden] { display: none; }
 .foss-earth-test-feedback h3, .foss-earth-test-feedback p { margin: 0; flex-basis: auto; overflow-wrap: anywhere; }
-.foss-earth-test-feedback__step { min-width: 0; border: 1px solid var(--border, #80808060); border-radius: 8px; padding: 5px; }
+.foss-earth-test-feedback__step { min-width: 0; border: 1px solid var(--border, #80808060); border-radius: 8px; padding: calc(5px * var(--ui-padding-scale, 1)); }
 .foss-earth-test-feedback__step .foss-earth-choice-group { margin-bottom: 4px; }
 .foss-earth-test-feedback .foss-earth-choices__heading { flex: 0 1 auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .foss-earth-test-feedback textarea { box-sizing: border-box; min-width: 0; }
@@ -13,7 +13,7 @@
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-bug-report__field input {
@@ -31,7 +31,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-status-section progress {
@@ -51,7 +51,7 @@
 
 .foss-earth-status-section ul {
   margin: 4px 0;
-  padding-left: 18px;
+  padding-left: calc(18px * var(--ui-padding-scale, 1));
 }
 
 .foss-earth-status-section small {
@@ -66,17 +66,17 @@
   display: grid;
   gap: 12px;
   align-content: start;
-  padding: 16px;
+  padding: calc(16px * var(--ui-padding-scale, 1));
   background: #040914;
   color: #e2e8f0;
-  font: 14px/1.4 system-ui, sans-serif;
+  font: calc(14px * var(--ui-font-scale, 1))/1.4 var(--ui-font, system-ui, sans-serif);
   user-select: text;
   -webkit-user-select: text;
 }
 
 .foss-earth-report-only h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: calc(18px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-report-only p {
@@ -103,10 +103,10 @@
   gap: 6px;
   min-width: 0;
   max-width: 100%;
-  padding: 6px;
+  padding: calc(6px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.32);
   border-radius: 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   user-select: text;
   -webkit-user-select: text;
 }
@@ -119,7 +119,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  padding: 3px;
+  padding: calc(3px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.32);
   border-radius: 8px;
 }
@@ -132,11 +132,11 @@
 .foss-earth-issue-report__text {
   max-height: 26em;
   margin: 0;
-  padding: 6px;
+  padding: calc(6px * var(--ui-padding-scale, 1));
   overflow: auto;
   border: 1px solid rgba(148, 163, 184, 0.24);
   border-radius: 6px;
-  font: 11px/1.4 ui-monospace, monospace;
+  font: calc(11px * var(--ui-font-scale, 1))/1.4 ui-monospace, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

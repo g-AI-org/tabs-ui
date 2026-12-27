@@ -34,7 +34,7 @@
   touch-action: pan-y;
   pointer-events: none;
   color: #ecf1f4;
-  font: 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font: calc(12px * var(--ui-font-scale, 1))/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 /*
@@ -118,7 +118,7 @@ html[data-dock-layout="stacked"] .game-log:is([data-open], [data-sized], [data-l
 .game-log[data-open] {
   max-height: 50vh;
   max-height: 50dvh;
-  padding: 4px;
+  padding: calc(4px * var(--ui-padding-scale, 1));
   border-radius: 8px;
   background: rgba(4, 7, 11, 0.45);
 }
@@ -181,10 +181,10 @@ html[data-dock-layout="stacked"] .game-log__resize-height { display: inline; }
   align-items: center;
   gap: 4px;
   max-width: 9rem;
-  padding: 2px 6px;
+  padding: calc(2px * var(--ui-padding-scale, 1)) calc(6px * var(--ui-padding-scale, 1));
   border-radius: 4px;
   background: rgba(4, 7, 11, 0.72);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale, 1));
   line-height: 1.2;
 }
 .game-log__peek-text {
@@ -194,7 +194,7 @@ html[data-dock-layout="stacked"] .game-log__resize-height { display: inline; }
 }
 .game-log[data-sized] {
   max-height: none;
-  padding: 4px 8px 22px 4px;
+  padding: calc(4px * var(--ui-padding-scale, 1)) calc(8px * var(--ui-padding-scale, 1)) calc(22px * var(--ui-padding-scale, 1)) calc(4px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.28);
   border-radius: 10px;
   background: rgba(8, 15, 27, 0.94);
@@ -223,7 +223,7 @@ html[data-dock-layout="stacked"] .game-log__resize-height { display: inline; }
   column-gap: 6px;
   width: fit-content;
   max-width: 100%;
-  padding: 4px 8px;
+  padding: calc(4px * var(--ui-padding-scale, 1)) calc(8px * var(--ui-padding-scale, 1));
   border-radius: 6px;
   background: rgba(4, 7, 11, 0.66);
   text-shadow: 0 1px 1px #000;
@@ -262,13 +262,13 @@ html[data-dock-layout="stacked"] .game-log__resize-height { display: inline; }
   flex: none;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
+  padding: calc(3px * var(--ui-padding-scale, 1)) calc(8px * var(--ui-padding-scale, 1));
   border: 0;
   border-radius: 6px;
   background: rgba(4, 7, 11, 0.66);
   color: #9aabb8;
   font: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1));
   text-shadow: 0 1px 1px #000;
   cursor: pointer;
   pointer-events: auto;
@@ -300,7 +300,7 @@ html[data-dock-layout="stacked"] .game-log__resize-height { display: inline; }
   pointer-events: auto;
   border: 1px solid var(--game-log-accent);
   border-radius: 5px;
-  padding: 4px 10px;
+  padding: calc(4px * var(--ui-padding-scale, 1)) calc(10px * var(--ui-padding-scale, 1));
   color: #101820;
   background: var(--game-log-accent);
   font: inherit;

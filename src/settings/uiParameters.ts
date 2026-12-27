@@ -1,6 +1,8 @@
 import type { ParameterSpec, LegacyMigration } from "./index.js";
 import { TRAIL_STEPS_DEFAULT } from "../diagnostics/sessionTrail.js";
 import { GAME_LOG_LINE_MS, GAME_LOG_MAX_LINES } from "../log/gameLogDefaults.js";
+import { UI_FONT_ID, UI_PADDING_SCALE_ID, UI_TEXT_SIZE_ID } from "../browser/uiType.js";
+export { UI_FONT_ID, UI_PADDING_SCALE_ID, UI_TEXT_SIZE_ID };
 const SETTINGS_TAB = "settings"; const INTERFACE_TAB = "interface";
 export const WINDOWS_PRESENTATION_ID = "interface.windows.presentation";
 export const TAB_PICKER_ID = "interface.windows.tabPicker";
@@ -25,7 +27,7 @@ export const UI_PARAMETERS: readonly ParameterSpec[] = [
     defaultReason: "Tab choices belong in the window and wrap at their natural widths. The popup dropdown is an explicit preference.",
     home: { tab: "new-tab", section: "main", level: "main" },
     appliesLive: true,
-    source: "@g-ai/3d-ui/src/windowing/react/WorkspaceDockSlot.tsx",
+    source: "@g-ai/tabs-ui/src/windowing/react/WorkspaceDockSlot.tsx",
   },
 {
     id: "diagnostics.trail",
@@ -37,7 +39,7 @@ export const UI_PARAMETERS: readonly ParameterSpec[] = [
     defaultReason: "On 2026-10-03 the UMN tour kept crashing on an iPhone, and nothing said what it had been doing, on which renderer, or which version of the app it was (docs/diagnostics.md).",
     home: { tab: SETTINGS_TAB, section: "diagnostics", level: "main" },
     appliesLive: true,
-    source: "@g-ai/3d-ui/src/diagnostics/sessionTrail.ts",
+    source: "@g-ai/tabs-ui/src/diagnostics/sessionTrail.ts",
   },
 {
     id: "diagnostics.trailSteps",
@@ -52,7 +54,7 @@ export const UI_PARAMETERS: readonly ParameterSpec[] = [
     defaultReason: "Opening an example scene and entering its 360 image is 16 steps (docs/diagnostics.md), so 80 hold a visit of many images, with each kind of trouble as one step however often it comes. They are 24 KB at most, written to this device as a step is added.",
     home: { tab: SETTINGS_TAB, section: "diagnostics", level: "main" },
     appliesLive: true,
-    source: "@g-ai/3d-ui/src/diagnostics/sessionTrail.ts",
+    source: "@g-ai/tabs-ui/src/diagnostics/sessionTrail.ts",
   },
 {
     id: "interface.theme",
@@ -70,7 +72,56 @@ export const UI_PARAMETERS: readonly ParameterSpec[] = [
     defaultReason: "A dark frame keeps attention on the map.",
     home: { tab: INTERFACE_TAB, section: "theme", level: "main" },
     appliesLive: true,
-    source: "@g-ai/3d-ui/src/browser/theme.ts",
+    source: "@g-ai/tabs-ui/src/browser/theme.ts",
+  },
+{
+    id: UI_FONT_ID,
+    label: "Font",
+    description: "The letters in the windows, the toolbar and the log.",
+    unit: "none",
+    kind: "choice",
+    choices: [
+      { id: "atkinson", label: "Atkinson Hyperlegible", shortLabel: "Atkinson", description: "Drawn so letters that usually look alike stay apart." },
+      { id: "system", label: "System", description: "This device's own interface face." },
+      { id: "serif", label: "Serif", description: "This device's serif face." },
+    ],
+    default: "atkinson",
+    defaultReason: "Atkinson Hyperlegible is drawn so letters that are easy to confuse stay distinct, and it is the face those words use.",
+    home: { tab: INTERFACE_TAB, section: "text", level: "main" },
+    appliesLive: true,
+    source: "@g-ai/tabs-ui/src/browser/uiType.ts",
+  },
+{
+    id: UI_TEXT_SIZE_ID,
+    label: "Text size",
+    description: "Multiplies the letters in the windows, the toolbar and the log, from three quarters of the size they were drawn at to twice it.",
+    unit: "ratio",
+    kind: "number",
+    bounds: () => ({ min: 0.75, max: 2 }),
+    step: 0.05,
+    scale: "linear",
+    alwaysShowTrack: true,
+    default: 1,
+    defaultReason: "One is the size the windows, toolbar and log were drawn at.",
+    home: { tab: INTERFACE_TAB, section: "text", level: "main" },
+    appliesLive: true,
+    source: "@g-ai/tabs-ui/src/browser/uiType.ts",
+  },
+{
+    id: UI_PADDING_SCALE_ID,
+    label: "Padding",
+    description: "Multiplies the padding in the windows, the toolbar and the log, from three quarters of the padding they were drawn with to twice it.",
+    unit: "ratio",
+    kind: "number",
+    bounds: () => ({ min: 0.75, max: 2 }),
+    step: 0.05,
+    scale: "linear",
+    alwaysShowTrack: true,
+    default: 1,
+    defaultReason: "One is the padding the windows, toolbar and log were drawn with.",
+    home: { tab: INTERFACE_TAB, section: "text", level: "main" },
+    appliesLive: true,
+    source: "@g-ai/tabs-ui/src/browser/uiType.ts",
   },
 {
     id: WINDOWS_PRESENTATION_ID,
@@ -88,7 +139,7 @@ export const UI_PARAMETERS: readonly ParameterSpec[] = [
     defaultReason: "The world stays full screen at every width. Split is an explicit choice, so narrowing the screen never clips the world under a tab window or launcher.",
     home: { tab: INTERFACE_TAB, section: "windows", level: "main" },
     appliesLive: true,
-    source: "@g-ai/3d-ui/src/shell/dockLayout.ts",
+    source: "@g-ai/tabs-ui/src/shell/dockLayout.ts",
   },
 {
     id: WORLD_RESIZE_ID,
@@ -105,7 +156,7 @@ export const UI_PARAMETERS: readonly ParameterSpec[] = [
     defaultReason: "A drawing buffer that follows every movement of a drag is rendered again at each size. One resize at the end spends that once.",
     home: { tab: INTERFACE_TAB, section: "windows", level: "main" },
     appliesLive: true,
-    source: "@g-ai/3d-ui/src/shell/WindowOverlay.tsx",
+    source: "@g-ai/tabs-ui/src/shell/WindowOverlay.tsx",
   },
 {
     id: WORLD_EDGES_ID,
@@ -117,7 +168,7 @@ export const UI_PARAMETERS: readonly ParameterSpec[] = [
     defaultReason: "On 2026-10-14, at 1440×900 at 2× in Chrome with WebGPU and no frame-rate cap, the default view over Minneapolis with a window on each side drew a frame in a median 3.19 ms with the windows on the edges and 3.40 ms without, faster in all 8 alternating blocks. The 3D world's own GPU time fell 2.6%; most of the rest is the blur and shadow behind floating windows that the browser no longer composites.",
     home: { tab: INTERFACE_TAB, section: "windows", level: "main" },
     appliesLive: true,
-    source: "@g-ai/3d-ui/src/shell/dockLayout.ts",
+    source: "@g-ai/tabs-ui/src/shell/dockLayout.ts",
   },
 {
     id: "interface.log.lineDuration",
@@ -132,7 +183,7 @@ export const UI_PARAMETERS: readonly ParameterSpec[] = [
     defaultReason: "Long enough to read a line twice, before this became a parameter.",
     home: { tab: INTERFACE_TAB, section: "log", level: "main" },
     appliesLive: true,
-    source: "@g-ai/3d-ui/src/log/createGameLog.ts",
+    source: "@g-ai/tabs-ui/src/log/createGameLog.ts",
   },
 {
     id: "interface.log.maxLines",
@@ -147,6 +198,6 @@ export const UI_PARAMETERS: readonly ParameterSpec[] = [
     defaultReason: "What the log kept before this became a parameter.",
     home: { tab: INTERFACE_TAB, section: "log", level: "main" },
     appliesLive: true,
-    source: "@g-ai/3d-ui/src/log/createGameLog.ts",
+    source: "@g-ai/tabs-ui/src/log/createGameLog.ts",
   }];
 export const THEME_LEGACY_MIGRATION: LegacyMigration = { key: "foss-earth.theme", migrate: raw => raw === "light" || raw === "dark" ? { "interface.theme": raw } : null };

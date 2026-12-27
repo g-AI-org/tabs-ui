@@ -1,2 +1,2 @@
-/* The dial moved to @g-ai/ui; this path stays for hosts that import @g-ai/3d-ui/dial.css. */
+/* The dial moved to @g-ai/ui; this path stays for hosts that import @g-ai/tabs-ui/dial.css. */
 @import "@g-ai/ui/dial.css";

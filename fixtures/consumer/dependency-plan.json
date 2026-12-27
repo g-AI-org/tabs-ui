@@ -251,7 +251,7 @@
     "input": "UI_CONSUMER_ARCHIVES or --archives=<JSON>",
     "additionalRequiredPackages": [
       {
-        "name": "@g-ai/3d-ui",
+        "name": "@g-ai/tabs-ui",
         "version": "0.1.0"
       },
       {

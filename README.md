@@ -1,11 +1,11 @@
-# @g-ai/3d-ui
+# @g-ai/tabs-ui
 
 Custom test links are short, such as `/fly/test/<name>`: a host's dev server
-adds `testPlans()` from `@g-ai/3d-ui/vite`, which opens that page's Test tab
+adds `testPlans()` from `@g-ai/tabs-ui/vite`, which opens that page's Test tab
 with `build/test-plans/<name>.json`. `createTestFeedbackSession` and the
 self-contained `createTestLink` (for builds without a dev server) are in
-`@g-ai/3d-ui/diagnostics`, and `createTestFeedbackPanel` in
-`@g-ai/3d-ui/browser`. The Test tab collects checklist results, notes and
+`@g-ai/tabs-ui/diagnostics`, and `createTestFeedbackPanel` in
+`@g-ai/tabs-ui/browser`. The Test tab collects checklist results, notes and
 selected host diagnostics into a reviewed local JSON download. See the
 [cross-organization workflow](https://github.com/foss-earth/docs/blob/main/docs/test-feedback.md).
 
@@ -29,15 +29,15 @@ of the rules for those controls.
 
 | Entry | Contents |
 | --- | --- |
-| `@g-ai/3d-ui` | Pure settings, window state/context/serialization, contributions, diagnostics, and log sizing/defaults/types. |
-| `@g-ai/3d-ui/settings` | `@g-ai/ui/settings` (registry, parameter, value, preset and migration APIs), plus `UI_PARAMETERS` and `THEME_LEGACY_MIGRATION`. |
-| `@g-ai/3d-ui/windowing` | Slot, workspace and tab actions, tab availability and conflicts, context hide/restore, panel/viewport/dock allocation, compact fold/restore, record parsing and structural overlay ports. |
-| `@g-ai/3d-ui/contributions` | `createUiContributionRegistry` and the typed host, contribution and lifecycle contracts. |
-| `@g-ai/3d-ui/diagnostics` | Issue drafts and redaction, error and console capture, report construction, session trail, settings-report redaction, published-version and AppFiles contracts, and the injected diagnostics lifecycle. |
-| `@g-ai/3d-ui/browser` | `@g-ai/ui/controls` (storage, widgets, `createDial`, `wrapTurn` and the `Dial*` types); log, theme, Diagnostics, Bug report, Settings and report views; AppFiles status; clipboard, download, geometry and layout adapters; `trackViewportInsets`; browser-data review (`createBrowserDataPanel`, `markBrowserAppReady`, `reportBrowserAppFailure`, `isBrowserRecoveryPage`). |
-| `@g-ai/3d-ui/react` | Generic windows, tabs, `@g-ai/ui/react` (`SectionsPanel`, `AdoptedElement`, React controls), `WindowOverlay`, `WindowOverlayProps` and the event-driven `MeshInspectorPanel`. Needs the host's React and React DOM. |
-| `@g-ai/3d-ui/styles.css`, `windowing.css`, `dial.css`, `log.css`, `status.css`, `mesh-inspector.css` | Generic CSS. `styles.css` imports `@g-ai/ui/styles.css` (controls and dial) and the log, status and cache-section styles; `dial.css` forwards to `@g-ai/ui/dial.css`. |
-| `@g-ai/3d-ui/vite` | Vite helpers: kept app files, and `browserRecovery({ appId })` for the inline browser-data review. |
+| `@g-ai/tabs-ui` | Pure settings, window state/context/serialization, contributions, diagnostics, and log sizing/defaults/types. |
+| `@g-ai/tabs-ui/settings` | `@g-ai/ui/settings` (registry, parameter, value, preset and migration APIs), plus `UI_PARAMETERS` and `THEME_LEGACY_MIGRATION`. |
+| `@g-ai/tabs-ui/windowing` | Slot, workspace and tab actions, tab availability and conflicts, context hide/restore, panel/viewport/dock allocation, compact fold/restore, record parsing and structural overlay ports. |
+| `@g-ai/tabs-ui/contributions` | `createUiContributionRegistry` and the typed host, contribution and lifecycle contracts. |
+| `@g-ai/tabs-ui/diagnostics` | Issue drafts and redaction, error and console capture, report construction, session trail, settings-report redaction, published-version and AppFiles contracts, and the injected diagnostics lifecycle. |
+| `@g-ai/tabs-ui/browser` | `@g-ai/ui/controls` (storage, widgets, `createDial`, `wrapTurn` and the `Dial*` types); log, theme, Diagnostics, Bug report, Settings and report views; AppFiles status; clipboard, download, geometry and layout adapters; `trackViewportInsets` and `trackPageViewport`; browser-data review (`createBrowserDataPanel`, `markBrowserAppReady`, `reportBrowserAppFailure`, `isBrowserRecoveryPage`). |
+| `@g-ai/tabs-ui/react` | Generic windows, tabs, `@g-ai/ui/react` (`SectionsPanel`, `AdoptedElement`, React controls), `WindowOverlay`, `WindowOverlayProps` and the event-driven `MeshInspectorPanel`. Needs the host's React and React DOM. |
+| `@g-ai/tabs-ui/styles.css`, `windowing.css`, `dial.css`, `log.css`, `status.css`, `mesh-inspector.css` | Generic CSS. `styles.css` imports `@g-ai/ui/styles.css` (controls and dial) and the log, status and cache-section styles; `dial.css` forwards to `@g-ai/ui/dial.css`. |
+| `@g-ai/tabs-ui/vite` | Vite helpers: kept app files, and `browserRecovery({ appId })` for the inline browser-data review. |
 
 All entries ship ESM JavaScript and TypeScript declarations under `dist/`. The
 core entries' only runtime dependency is the `@g-ai/ui` peer, and they have no
@@ -49,8 +49,8 @@ browser globals. React is an optional peer, needed only for the `react` entry.
 ## Host settings
 
 ```ts
-import { createSettingsRegistry } from "@g-ai/3d-ui";
-import { createBrowserSettingsRegistry } from "@g-ai/3d-ui/browser";
+import { createSettingsRegistry } from "@g-ai/tabs-ui";
+import { createBrowserSettingsRegistry } from "@g-ai/tabs-ui/browser";
 
 // Pick one constructor for the host, then inject that same object everywhere.
 const settings = createBrowserSettingsRegistry({
@@ -98,14 +98,14 @@ renderer frames.
 
 `createBrowserDataPanel(document)` is the Browser data tab. It explains the reset and links to `?resetBrowserData=1`. **Keep API keys** starts checked. Uncheck it to drop the saved Google Maps and CARTO keys (`map.source.googleKey` and `map.source.cartoKey` in `foss-earth.settings.v1`). The review page asks for confirmation before deleting anything.
 
-`browserRecovery({ appId })` from `@g-ai/3d-ui/vite` inlines that review into each HTML page, so it still runs when the application bundle fails to load. `markBrowserAppReady(document)` records a successful start and clears that page's failure count. `reportBrowserAppFailure(document, message?)` records a failed start and keeps `message` for the crash log; pass the error's description, as it is not shown on the page. A start that is still unfinished after 45 seconds counts as stalled. After two failed or stalled starts of the same page, the inline script offers **Download crash log**, then the review. The crash log is a `.txt` of the page's failure count, the last failure's message and every visit trail (`foss-earth.visit …`) in local storage, with keys, tokens and passwords left out; the review offers it again before clearing, which deletes it. The inline script does not clear data by itself.
+`browserRecovery({ appId })` from `@g-ai/tabs-ui/vite` inlines that review into each HTML page, so it still runs when the application bundle fails to load. `markBrowserAppReady(document)` records a successful start and clears that page's failure count. `reportBrowserAppFailure(document, message?)` records a failed start and keeps `message` for the crash log; pass the error's description, as it is not shown on the page. A start that is still unfinished after 45 seconds counts as stalled. After two failed or stalled starts of the same page, the inline script offers **Download crash log**, then the review. The crash log is a `.txt` of the page's failure count, the last failure's message and every visit trail (`foss-earth.visit …`) in local storage, with keys, tokens and passwords left out; the review offers it again before clearing, which deletes it. The inline script does not clear data by itself.
 
 A confirmed reset clears local storage, session storage, IndexedDB, Cache Storage and service worker registrations for the current origin, then reloads when every one of those succeeds. It reports a store it could not clear and leaves the review open. The browser HTTP cache and cookies hidden from JavaScript stay until they are cleared in the browser's own site settings.
 
 ## Contributions and contexts
 
 ```ts
-import { createUiContributionRegistry } from "@g-ai/3d-ui";
+import { createUiContributionRegistry } from "@g-ai/tabs-ui";
 
 const ui = createUiContributionRegistry({
   settings,
@@ -201,7 +201,12 @@ supplies the `--foss-hud-*` positioning variables; `--globe-accent` is optional.
 - `trackViewportInsets(target, view, policy?)` publishes `--foss-inset-bottom`
   from DOM and view events, with no timers. The default policy caps the inset at
   200 CSS pixels and 25% of the target height, and ignores pinch scale changes
-  below 0.05.
+  below 0.05. `trackPageViewport(view, { cameraPinch?, policy? })` reuses that
+  same viewport observer for full-page hosts and optionally enables desktop
+  (`(pointer: fine)`) trackpad pinch protection (`setCameraPinch(enabled)`):
+  cancelling unclaimed window pinch events after the camera and HUD run, and
+  keeping the page fitted to the visual viewport if a stalled browser zooms
+  ahead of JavaScript.
 - `MeshInspectorPanel` (React) shows a host-supplied snapshot with native
   checkboxes, mixed selection, group expansion and all/none. The host keeps the
   snapshot reference stable until it changes and supplies a change subscription

@@ -3,6 +3,31 @@
 @import "./meshInspector.css";
 @import "./gameLog.css";
 @import "./status.css";
+
+/* Fit the fixed HUD and canvas together after a browser pinch. Centred modal
+   dialogs are in the top layer and need the same viewport-relative origin. */
+body.ui-camera-pinch {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  transform-origin: 0 0;
+}
+
+body.ui-camera-pinch dialog:modal {
+  transform-origin: calc(50% - 50vw) calc(50% - 50dvh);
+}
+
+body.ui-camera-pinch,
+body.ui-camera-pinch dialog:modal {
+  transform: translate(var(--ui-pinch-x, 0px), var(--ui-pinch-y, 0px)) scale(calc(1 / var(--ui-pinch-scale)));
+}
+
+/* The camera already measures this outline in transformed client coordinates. */
+body.ui-camera-pinch > [data-camera-safe-area] {
+  zoom: var(--ui-pinch-scale);
+  translate: calc(-1 * var(--ui-pinch-x, 0px)) calc(-1 * var(--ui-pinch-y, 0px));
+}
+
 /* The shared controls and their styles come from @g-ai/ui; the rules below tune the
    interface sections this package registers (UI_PARAMETERS). */
 

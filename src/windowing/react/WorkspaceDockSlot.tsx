@@ -5,9 +5,11 @@ import {
   openTabAndExpandWorkspaceSlot,
   openTabInWorkspace,
   selectTabInWorkspace,
+  selectTabAndExpandWorkspaceSlot,
   selectTabAndToggleWorkspaceSlot,
   setWorkspaceSlotCollapsed,
   setWorkspaceSlotSize,
+  slotIdForOpenTab,
 } from "../core/workspaceState.js";
 import type {
   WindowSlotId,
@@ -111,7 +113,7 @@ export interface WorkspaceDockSlotProps<TabId extends string> {
   /** Another element draws this window's body, shared with the other window: only the tab strip shows. */
   joined?: boolean;
   /** The person used this window: the tab they chose or opened, else the one it shows. */
-  onActivate?: (tabId: TabId | null) => void;
+  onActivate?: (tabId: TabId | null, targetSlotId?: WindowSlotId) => void;
   /** A compact row's side name, shown beside the strip or the empty-side launcher. */
   rowLabel?: string;
 }
@@ -170,6 +172,7 @@ export function WorkspaceDockSlot<TabId extends string>(props: WorkspaceDockSlot
 
   const slotState = workspaceState[slotId];
   const openTabs = slotState.tabs;
+  const workspaceOpenTabs = new Set(allWorkspaceOpenTabs(workspaceState));
   const activeTab = slotState.activeTab ?? slotState.tabs[slotState.tabs.length - 1] ?? null;
   const availableTabs = availableTabsFromWorkspace(workspaceState, tabDefinitions);
   const pickerSelected = tabPicker === "tab" && addMenuOpen;
@@ -197,12 +200,17 @@ export function WorkspaceDockSlot<TabId extends string>(props: WorkspaceDockSlot
   } : undefined;
 
   const handleOpenTab = (tabId: TabId) => {
-    const next = restoreOnTabOpen
-      ? openTabAndExpandWorkspaceSlot(workspaceState, slotId, tabId, tabDefinitions)
-      : openTabInWorkspace(workspaceState, slotId, tabId, tabDefinitions);
+    const existingSlotId = slotIdForOpenTab(workspaceState, tabId);
+    const next = existingSlotId
+      ? restoreOnTabOpen
+        ? selectTabAndExpandWorkspaceSlot(workspaceState, existingSlotId, tabId)
+        : selectTabInWorkspace(workspaceState, existingSlotId, tabId)
+      : restoreOnTabOpen
+        ? openTabAndExpandWorkspaceSlot(workspaceState, slotId, tabId, tabDefinitions)
+        : openTabInWorkspace(workspaceState, slotId, tabId, tabDefinitions);
     onWorkspaceStateChange(next);
     onAddMenuOpenChange(false);
-    onActivate?.(tabId);
+    onActivate?.(tabId, existingSlotId ?? slotId);
   };
 
   const handleSelectTab = (tabId: TabId) => {
@@ -361,13 +369,12 @@ export function WorkspaceDockSlot<TabId extends string>(props: WorkspaceDockSlot
     >
       {pickerSelected ? (
         <NewTabPicker
-          availableTabs={availableTabs}
           tabDefinitions={tabDefinitions}
+          openTabs={workspaceOpenTabs}
           searchEntries={searchEntries}
           getLabel={getTabLabel}
           onOpenTab={handleOpenTab}
           onSelectSearchEntry={entry => onSelectSearchEntry?.(entry, slotId)}
-          allTabsOpenText={strings?.allTabsOpenText}
           onTabPickerChange={onTabPickerChange}
         />
       ) : joined || !activeTab ? null : renderTabContent(activeTab)}

@@ -27,7 +27,7 @@ export function FixtureOverlay<T extends string = never>(props: Props<T>) {
   const snapshot = useSyncExternalStore(subscribe, read, read);
   const elements: Partial<Record<BuiltIn, HTMLElement>> = { map: props.mapTab, renderer: props.rendererTab, sky: props.skyTab, time: props.timeTab, scenes: props.scenesTab, about: props.aboutTab, "bug-report": props.bugReportTab, "panorama": props.sphereTabs?.sphere, "panorama-settings": props.sphereTabs?.settings };
   const sections: Partial<Record<BuiltIn, readonly PanelSection[]>> = { controls: props.controlsSections, interface: props.interfaceSections, settings: props.settingsSections };
-  const labels: Record<BuiltIn, string> = { location: "Location", controls: "Controls", interface: "Interface", settings: "Settings", map: "Map", renderer: "Renderer", sky: "Sky", time: "Date and time", scenes: "Scenes", about: "About", "bug-report": "Bug report", "panorama": snapshot.title ?? "360", "panorama-settings": "360 image settings" };
+  const labels: Record<BuiltIn, string> = { location: "Location", controls: "Controls", interface: "UI", settings: "Settings", map: "Map", renderer: "Renderer", sky: "Sky", time: "Date and time", scenes: "Scenes", about: "About", "bug-report": "Bug report", "panorama": snapshot.title ?? "360", "panorama-settings": "360 image settings" };
   const builtIn = (Object.keys(labels) as BuiltIn[]).filter(id => id === "location" || elements[id] || sections[id]);
   const definitions: WindowTabDefinition<BuiltIn | T>[] = [...builtIn.map(id => ({ id, label: labels[id] })), ...(props.additionalTabs ?? []).filter(tab => !builtIn.includes(tab.id as BuiltIn))];
   const ports = useMemo(() => ({

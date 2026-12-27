@@ -4,7 +4,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 
 /* Usage sits in the title's row, after the summary, before Clear and ?. */
@@ -26,7 +26,7 @@
 
 .foss-earth-map-cache-section ul {
   margin: 4px 0;
-  padding-left: 18px;
+  padding-left: calc(18px * var(--ui-padding-scale, 1));
 }
 
 .foss-earth-map-cache-section small {

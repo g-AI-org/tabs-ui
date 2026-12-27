@@ -203,3 +203,75 @@ it("scrolls a window under a second finger's drag while the first holds a contro
     expect(savedTabs().secondary).toEqual(["c", "b"]);
   } finally { await unmount(); }
 });
+
+it("keeps open tabs grayed out in New tab and switches to them in their existing panel", async () => {
+  stored.set(SAVED_WORKSPACE_STORAGE_KEY, JSON.stringify({
+    primary: { tabs: ["a", "b"], activeTab: "a", collapsed: true, width: 320 },
+    secondary: { tabs: ["c"], activeTab: "c", collapsed: false, width: 320 },
+  }));
+  const { host, api, unmount } = await mount();
+  try {
+    await press(host.querySelector('[data-side="right"] [aria-label="Open new tab"]'));
+    const tabChoices = [...host.querySelectorAll<HTMLButtonElement>(".foss-earth-new-tab-choice[data-tab-id]")];
+    expect(tabChoices.map(button => [button.dataset.tabId, button.dataset.open])).toEqual([
+      ["a", "true"],
+      ["b", "true"],
+      ["c", "true"],
+      ["image-a", undefined],
+      ["image-b", undefined],
+    ]);
+
+    // Clicking an open tab from the other panel switches to it there and expands that panel.
+    await press(choice(host, "Bravo"));
+    expect(host.querySelector(".foss-earth-new-tab")).toBeNull();
+    expect(panel(host, "left")!.dataset.collapsed).toBe("false");
+    expect(panel(host, "left")!.querySelector('[data-content="b"]')).not.toBeNull();
+    expect(panel(host, "right")!.querySelector('[data-content="c"]')).not.toBeNull();
+    expect(savedTabs()).toEqual({ primary: ["a", "b"], secondary: ["c"], active: ["b", "c"] });
+    expect(api.current!.workspace.getSnapshot().focusedSide).toBe("primary");
+  } finally { await unmount(); }
+});
+
+it("switches to a grayed-out open tab from an empty side's New tab and closes the empty picker", async () => {
+  stored.set(SAVED_WORKSPACE_STORAGE_KEY, JSON.stringify({
+    primary: { tabs: ["a", "b"], activeTab: "a", collapsed: true, width: 320 },
+    secondary: { tabs: [], activeTab: null, collapsed: false, width: 320 },
+  }));
+  const { host, api, unmount } = await mount();
+  try {
+    await press(host.querySelector('[aria-label="Open right panel"]'));
+    expect(panel(host, "right")!.querySelector(".foss-earth-new-tab-grid")).not.toBeNull();
+    expect((choice(host, "Bravo") as HTMLElement).dataset.open).toBe("true");
+    await press(choice(host, "Bravo"));
+    expect(host.querySelector(".foss-earth-new-tab")).toBeNull();
+    expect(panel(host, "right")).toBeNull();
+    expect(panel(host, "left")!.dataset.collapsed).toBe("false");
+    expect(panel(host, "left")!.querySelector('[data-content="b"]')).not.toBeNull();
+    expect(savedTabs()).toEqual({ primary: ["a", "b"], secondary: [], active: ["b", null] });
+    expect(api.current!.workspace.getSnapshot().focusedSide).toBe("primary");
+  } finally { await unmount(); }
+});
+
+it("keeps a grayed-out open tab on its home side when selected in a compact folded layout", async () => {
+  save(["a"], ["b"]);
+  let changeWidth: ((width: number) => void) | undefined;
+  const { host, api, unmount } = await mount({
+    geometry: {
+      observeWidth(_element, listener) { changeWidth = listener; listener(1280); return () => {}; },
+      menuBottom: () => null,
+    },
+  });
+  try {
+    await act(async () => changeWidth!(390));
+    await press(host.querySelector('[data-side="right"] [aria-label="Open new tab"]'));
+    expect((choice(host, "Alpha") as HTMLElement).dataset.open).toBe("true");
+    await press(choice(host, "Alpha"));
+    expect(host.querySelector(".foss-earth-new-tab")).toBeNull();
+    expect(panel(host, "right")!.querySelector('[data-content="a"]')).not.toBeNull();
+    expect(api.current!.workspace.getSnapshot().focusedSide).toBe("primary");
+
+    // Widening back restores Alpha to the left window where it lived.
+    await act(async () => changeWidth!(1280));
+    expect(savedTabs()).toEqual({ primary: ["a"], secondary: ["b"], active: ["a", "b"] });
+  } finally { await unmount(); }
+});

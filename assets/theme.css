@@ -1,9 +1,50 @@
 /* Public design tokens. Select a palette with data-ui-theme; data-theme chooses
    its light/dark mode. Hosts may override tokens to create their own palette.
-   Unbranded Earth hosts keep their existing stylesheet colors. */
+   Unbranded Earth hosts keep their existing stylesheet colors.
+
+   Atkinson Hyperlegible is copyright 2020 Braille Institute of America, Inc.,
+   and licensed under the SIL Open Font License 1.1 (./fonts/OFL.txt).
+   The UI tab's Font, Text size and Padding set --ui-font, --ui-font-scale and
+   --ui-padding-scale on the root. A text size is calc(Npx * var(--ui-font-scale, 1)).
+   A padding is calc(Npx * var(--ui-padding-scale, 1)). */
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/AtkinsonHyperlegible-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/AtkinsonHyperlegible-Italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/AtkinsonHyperlegible-Bold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/AtkinsonHyperlegible-BoldItalic.woff2") format("woff2");
+}
+
+:root {
+  --ui-font-scale: 1;
+  --ui-padding-scale: 1;
+  --ui-font: "Atkinson Hyperlegible", system-ui, sans-serif;
+  font-family: var(--ui-font);
+}
+
 [data-ui-theme="umn"] {
   color-scheme: light;
-  --ui-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   /* Surfaces are official maroon #7a0019 mixed into white, the light pair of the dark tint. */
   --ui-page: #eedfe2;
   --ui-surface: #f9f3f4;
@@ -285,4 +326,15 @@
 
 @media (forced-colors: active) {
   [data-ui-theme]:not([data-ui-theme="earth"]) { --ui-page: Canvas; --ui-surface: Canvas; --ui-surface-raised: Canvas; --ui-text: CanvasText; --ui-muted: CanvasText; --ui-border: CanvasText; --ui-accent: LinkText; --ui-accent-hover: LinkText; --ui-accent-contrast: Canvas; --ui-header: Canvas; --ui-header-text: CanvasText; --ui-header-muted: CanvasText; --ui-header-border: CanvasText; }
+}
+
+/* Each face is drawn in itself, so the choice shows what it will set. */
+[data-parameter="interface.text.font"] .foss-earth-choice:has(input[value="atkinson"]) {
+  font-family: "Atkinson Hyperlegible", system-ui, sans-serif;
+}
+[data-parameter="interface.text.font"] .foss-earth-choice:has(input[value="system"]) {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+[data-parameter="interface.text.font"] .foss-earth-choice:has(input[value="serif"]) {
+  font-family: Georgia, "Iowan Old Style", Palatino, "Palatino Linotype", serif;
 }

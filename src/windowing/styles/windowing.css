@@ -87,7 +87,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   border: 1px solid rgba(148, 163, 184, 0.28);
   border-radius: 10px;
   background: rgba(8, 15, 27, 0.94);
-  font-family: "Segoe UI", sans-serif;
+  font-family: var(--ui-font, system-ui, sans-serif);
   color: rgba(241, 245, 249, 0.94);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(14px);
@@ -139,7 +139,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
 }
 
 .foss-earth-tab-strip[data-overflowing="true"] .foss-earth-tab-strip-list {
-  padding-bottom: 8px;
+  padding-bottom: calc(8px * var(--ui-padding-scale, 1));
 }
 
 /* The selected tab still reaches down to the panel, behind the scrollbar. */
@@ -235,7 +235,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
 
 .foss-earth-tab-button {
   flex: 0 0 auto;
-  padding: 6px;
+  padding: calc(6px * var(--ui-padding-scale, 1));
   white-space: nowrap;
 }
 
@@ -255,7 +255,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   height: 30px;
   place-items: center;
   border-radius: 5px;
-  font-size: 18px;
+  font-size: calc(18px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-tab-close {
@@ -264,10 +264,10 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   height: 30px;
   margin-right: 4px;
   box-sizing: border-box;
-  padding: 0 2px;
+  padding: 0 calc(2px * var(--ui-padding-scale, 1));
   place-items: center;
   border-radius: 5px;
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-tab-add {
@@ -302,7 +302,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   border-radius: 5px;
   color: rgba(148, 163, 184, 0.9);
   background: rgba(148, 163, 184, 0.08);
-  font: 12px "Segoe UI", sans-serif;
+  font: calc(12px * var(--ui-font-scale, 1)) var(--ui-font, system-ui, sans-serif);
   pointer-events: auto;
 }
 
@@ -321,7 +321,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
 .foss-earth-window-menu.foss-earth-window-menu-floating {
   z-index: 40;
   box-sizing: border-box;
-  font-family: "Segoe UI", sans-serif;
+  font-family: var(--ui-font, system-ui, sans-serif);
   color: rgba(241, 245, 249, 0.94);
   pointer-events: auto;
 }
@@ -332,24 +332,24 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   display: flex;
   gap: 2px;
   box-sizing: border-box;
-  padding: 3px;
+  padding: calc(3px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.3);
   border-radius: 10px;
   background: rgba(8, 15, 27, 0.98);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
-  font-family: "Segoe UI", sans-serif;
+  font-family: var(--ui-font, system-ui, sans-serif);
   pointer-events: auto;
 }
 
 .foss-earth-presentation-switch button {
   min-height: 32px;
-  padding: 4px 12px;
+  padding: calc(4px * var(--ui-padding-scale, 1)) calc(12px * var(--ui-padding-scale, 1));
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-font-scale, 1));
   cursor: pointer;
 }
 
@@ -368,7 +368,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   display: grid;
   min-width: 150px;
   margin-top: 0;
-  padding: 4px;
+  padding: calc(4px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.3);
   border-radius: 7px;
   background: rgba(8, 15, 27, 0.98);
@@ -376,7 +376,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
 }
 
 .foss-earth-window-menu-item {
-  padding: 8px 10px;
+  padding: calc(8px * var(--ui-padding-scale, 1)) calc(10px * var(--ui-padding-scale, 1));
   text-align: left;
   border-radius: 4px;
   /* A menu in several columns is as wide as its tabs' names, which never break. */
@@ -406,7 +406,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 6px;
+  padding: calc(6px * var(--ui-padding-scale, 1));
 }
 
 .foss-earth-new-tab-grid {
@@ -422,7 +422,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   flex: 0 0 auto;
   max-width: 100%;
   min-height: 32px;
-  padding: 6px 8px;
+  padding: calc(6px * var(--ui-padding-scale, 1)) calc(8px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.35);
   border-radius: 6px;
   background: rgba(148, 163, 184, 0.12);
@@ -442,6 +442,18 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   outline-offset: 1px;
 }
 
+.foss-earth-new-tab-choice[data-open="true"] {
+  opacity: 0.48;
+  background: rgba(148, 163, 184, 0.05);
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+.foss-earth-new-tab-choice[data-open="true"]:hover,
+.foss-earth-new-tab-choice[data-open="true"]:focus-visible {
+  opacity: 0.8;
+  background: rgba(56, 189, 248, 0.16);
+}
+
 .foss-earth-new-tab-search-choice {
   display: inline-flex;
   align-items: center;
@@ -457,7 +469,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   box-sizing: border-box;
   width: 100%;
   min-height: 38px;
-  padding: 8px 10px;
+  padding: calc(8px * var(--ui-padding-scale, 1)) calc(10px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.45);
   border-radius: 6px;
   background: rgba(148, 163, 184, 0.12);
@@ -477,7 +489,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   display: grid;
   gap: 2px;
   width: 100%;
-  padding: 7px 9px;
+  padding: calc(7px * var(--ui-padding-scale, 1)) calc(9px * var(--ui-padding-scale, 1));
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
@@ -691,8 +703,8 @@ html[data-world-presentation="split"] .foss-earth-joined-surface {
 .foss-earth-compact-row-label {
   flex: 0 0 auto;
   align-self: center;
-  padding: 0 6px;
-  font-size: 12px;
+  padding: 0 calc(6px * var(--ui-padding-scale, 1));
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 .foss-earth-window-overlay[data-image-compact="true"] .foss-earth-dock-panel .foss-earth-dock-panel-resize-handle[data-axes="height"] {
   bottom: 0;

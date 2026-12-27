@@ -4,21 +4,24 @@ import { TAB_PICKER_CHOICES, TAB_PICKER_ID } from "../../settings/uiParameters.j
 import type { WindowSearchEntry, WindowTabDefinition } from "../core/types.js";
 
 interface NewTabPickerProps<TabId extends string> {
-  availableTabs: readonly TabId[];
   tabDefinitions: readonly WindowTabDefinition<TabId>[];
+  openTabs: ReadonlySet<TabId>;
   searchEntries?: readonly WindowSearchEntry<TabId>[];
   getLabel: (tabId: TabId) => string;
   onOpenTab: (tabId: TabId) => void;
   onSelectSearchEntry: (entry: WindowSearchEntry<TabId>) => void;
-  allTabsOpenText?: string;
   onTabPickerChange?: (mode: "tab" | "dropdown") => void;
 }
 
 /** The picker is ordinary window content: natural-width buttons wrap like words. */
 export function NewTabPicker<TabId extends string>({
-  availableTabs, tabDefinitions, searchEntries = [], getLabel, onOpenTab, onSelectSearchEntry,
-  allTabsOpenText, onTabPickerChange,
+  tabDefinitions, openTabs, searchEntries = [], getLabel, onOpenTab, onSelectSearchEntry,
+  onTabPickerChange,
 }: NewTabPickerProps<TabId>) {
+  const selectableTabs = useMemo(
+    () => tabDefinitions.filter(tab => tab.available !== false),
+    [tabDefinitions],
+  );
   const searchTile = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [searchExpanded, setSearchExpanded] = useState(false);
@@ -27,9 +30,9 @@ export function NewTabPicker<TabId extends string>({
   const results = useMemo(() => {
     const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return [];
-    const visibleTabs = new Map(tabDefinitions.filter(tab => tab.available !== false).map(tab => [tab.id, tab.label]));
+    const visibleTabs = new Map(selectableTabs.map(tab => [tab.id, tab.label]));
     const entries: WindowSearchEntry<TabId>[] = [
-      ...tabDefinitions.filter(tab => tab.available !== false).map(tab => ({
+      ...selectableTabs.map(tab => ({
         id: `tab:${tab.id}`, tabId: tab.id, title: tab.label,
       })),
       ...searchEntries.filter(entry => visibleTabs.has(entry.tabId)),
@@ -48,7 +51,7 @@ export function NewTabPicker<TabId extends string>({
     }).filter((result): result is { entry: WindowSearchEntry<TabId>; breadcrumb: string; score: number } => result !== null)
       .sort((a, b) => a.score - b.score || a.entry.title.localeCompare(b.entry.title))
       .slice(0, 40);
-  }, [query, searchEntries, tabDefinitions]);
+  }, [query, searchEntries, selectableTabs]);
   const selectedIndex = Math.min(activeIndex, Math.max(0, results.length - 1));
 
   useEffect(() => {
@@ -127,19 +130,22 @@ export function NewTabPicker<TabId extends string>({
           </svg>
           <span>Search</span>
         </button>}
-        {availableTabs.length === 0 && !(searchExpanded && query.trim()) ? (
-          <span>{allTabsOpenText ?? "All tabs open"}</span>
-        ) : availableTabs.filter(() => !searchExpanded || !query.trim()).map(tabId => (
-          <button
-            key={tabId}
-            type="button"
-            className="foss-earth-new-tab-choice"
-            data-tab-id={tabId}
-            onClick={() => onOpenTab(tabId)}
-          >
-            {getLabel(tabId)}
-          </button>
-        ))}
+        {!(searchExpanded && query.trim()) && selectableTabs.map(tab => {
+          const isOpen = openTabs.has(tab.id);
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className="foss-earth-new-tab-choice"
+              data-tab-id={tab.id}
+              data-open={isOpen ? "true" : undefined}
+              title={isOpen ? "Already open — switch to tab" : undefined}
+              onClick={() => onOpenTab(tab.id)}
+            >
+              {getLabel(tab.id)}
+            </button>
+          );
+        })}
       </div>
       {onTabPickerChange ? (
         <ChoiceTrack

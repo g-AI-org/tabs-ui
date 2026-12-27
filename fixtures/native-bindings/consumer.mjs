@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import * as core from "@g-ai/3d-ui";
-import * as browser from "@g-ai/3d-ui/browser";
-import * as build from "@g-ai/3d-ui/vite";
+import * as core from "@g-ai/tabs-ui";
+import * as browser from "@g-ai/tabs-ui/browser";
+import * as build from "@g-ai/tabs-ui/vite";
 assert.equal(typeof globalThis.document, "undefined");
 assert.equal(typeof globalThis.window, "undefined");
 assert.equal("createBrowserGlobeBindings" in core, false);

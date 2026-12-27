@@ -18,10 +18,10 @@
   z-index: 2147483000;
   box-sizing: border-box;
   overflow: auto;
-  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+  padding: calc((16px * var(--ui-padding-scale, 1)) + env(safe-area-inset-top, 0px)) calc((16px * var(--ui-padding-scale, 1)) + env(safe-area-inset-right, 0px)) calc((16px * var(--ui-padding-scale, 1)) + env(safe-area-inset-bottom, 0px)) calc((16px * var(--ui-padding-scale, 1)) + env(safe-area-inset-left, 0px));
   background: var(--boot-page);
   color: var(--boot-text);
-  font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font: calc(13px * var(--ui-font-scale, 1))/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   opacity: 1;
   transition: opacity 150ms ease-out;
 }

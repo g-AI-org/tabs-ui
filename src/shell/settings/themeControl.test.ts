@@ -21,7 +21,7 @@ function setup() {
   return { settings, control, choose };
 }
 
-describe("Interface theme control", () => {
+describe("UI theme control", () => {
   it("shows one Light, Auto and Dark switch and changes the same setting", () => {
     const { settings, control, choose } = setup();
     const options = [...control.element.querySelectorAll<HTMLLabelElement>(".foss-earth-parameter__pills label")];
@@ -67,7 +67,7 @@ describe("Interface theme control", () => {
     expect(settings.get("interface.theme")).toBe("light");
   });
 
-  it("has one visible home above the Interface toolbar section", () => {
+  it("has one visible home above the UI toolbar section", () => {
     const { settings, control } = setup();
     const theme = createParameterSection(settings, {
       tab: "interface",

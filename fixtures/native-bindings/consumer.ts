@@ -1,6 +1,6 @@
-import { createKeptFilesClient, createPublishedVersionWatcher, askPublishedVersion, type KeptFilesClientOptions, type PublishedVersionWatchOptions, type PublishedVersionReadPorts } from "@g-ai/3d-ui/browser";
-import { appFiles, appFilesWorker, type KeptFilesProducerOptions, type KeptFilesWorkerResult } from "@g-ai/3d-ui/vite";
-import type { PublishedVersion, AppFilesStatus } from "@g-ai/3d-ui/diagnostics";
+import { createKeptFilesClient, createPublishedVersionWatcher, askPublishedVersion, type KeptFilesClientOptions, type PublishedVersionWatchOptions, type PublishedVersionReadPorts } from "@g-ai/tabs-ui/browser";
+import { appFiles, appFilesWorker, type KeptFilesProducerOptions, type KeptFilesWorkerResult } from "@g-ai/tabs-ui/vite";
+import type { PublishedVersion, AppFilesStatus } from "@g-ai/tabs-ui/diagnostics";
 export function keeperContract(input: KeptFilesClientOptions) {
   const client = createKeptFilesClient(input);
   const status: Promise<AppFilesStatus> = client.status();

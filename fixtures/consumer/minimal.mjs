@@ -18,13 +18,13 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 for (const name of ["window", "document", "navigator", "localStorage"]) {
   Object.defineProperty(globalThis, name, { configurable: true, get() { throw new Error(`Unexpected browser access: ${name}`); } });
 }
-const ui = await import("@g-ai/3d-ui");
-const settings = await import("@g-ai/3d-ui/settings");
-const windowing = await import("@g-ai/3d-ui/windowing");
-const contributions = await import("@g-ai/3d-ui/contributions");
-const browser = await import("@g-ai/3d-ui/browser");
-assert.match(readFileSync(new URL(import.meta.resolve("@g-ai/3d-ui/styles.css")), "utf8"), /foss-earth-parameter/);
-assert.match(readFileSync(new URL(import.meta.resolve("@g-ai/3d-ui/windowing.css")), "utf8"), /foss-earth-dock-panel/);
+const ui = await import("@g-ai/tabs-ui");
+const settings = await import("@g-ai/tabs-ui/settings");
+const windowing = await import("@g-ai/tabs-ui/windowing");
+const contributions = await import("@g-ai/tabs-ui/contributions");
+const browser = await import("@g-ai/tabs-ui/browser");
+assert.match(readFileSync(new URL(import.meta.resolve("@g-ai/tabs-ui/styles.css")), "utf8"), /foss-earth-parameter/);
+assert.match(readFileSync(new URL(import.meta.resolve("@g-ai/tabs-ui/windowing.css")), "utf8"), /foss-earth-dock-panel/);
 assert.equal(ui.createSettingsRegistry, settings.createSettingsRegistry);
 assert.equal(ui.createWindowWorkspaceState, windowing.createWindowWorkspaceState);
 assert.equal(ui.createUiContributionRegistry, contributions.createUiContributionRegistry);
@@ -48,15 +48,15 @@ assert.equal(browser.loadSavedWorkspace(new Set(["about"]), null), null);
 assert.equal(browser.createBrowserSettingsRegistry({ storage: null }).getStorageError(), null);
 process.stdout.write("UI installed-artifact pure imports and injected lifecycle passed.\n");
 
-const diagnostics = await import("@g-ai/3d-ui/diagnostics");
+const diagnostics = await import("@g-ai/tabs-ui/diagnostics");
 assert.equal(typeof diagnostics.createDiagnostics, "function");
 assert.equal(typeof browser.createDial, "function"); assert.equal(browser.wrapTurn(1.25), 0.25);
 assert.equal(typeof browser.createGameLog, "function"); assert.equal(typeof browser.createReportView, "function"); assert.equal(typeof browser.createThemeController, "function");
 const hostReport = diagnostics.buildReport({ appName: "Host", at: new Date(0), page: "https://host.test", build: "b", source: "s", bundle: "app.js", userAgent: "Node fixture", screen: { width: 0, height: 0, devicePixelRatio: 1, touch: false }, device: { cores: null, memoryGiB: null }, renderer: { asked: "not started", mode: "not started", driver: null, maxTextureSize: null, fallbackReason: null, lost: 0 }, state: [], settings: [], steps: [], errors: [], previous: null });
 assert.match(hostReport, /^Host report/);
-for (const entry of ["dial.css", "log.css", "status.css", "mesh-inspector.css"]) assert.ok(readFileSync(new URL(import.meta.resolve(`@g-ai/3d-ui/${entry}`)), "utf8").length > 0);
+for (const entry of ["dial.css", "log.css", "status.css", "mesh-inspector.css"]) assert.ok(readFileSync(new URL(import.meta.resolve(`@g-ai/tabs-ui/${entry}`)), "utf8").length > 0);
 process.stdout.write("UI remaining mechanism public exports, host report identity and CSS import isolation passed.\n");
 
 assert.equal(typeof browser.trackViewportInsets, "function");
-await assert.rejects(import("@g-ai/3d-ui/react"), /escaped|Cannot find|ERR_MODULE_NOT_FOUND/);
-assert.match(readFileSync(new URL(import.meta.resolve("@g-ai/3d-ui/mesh-inspector.css")), "utf8"), /foss-earth-mesh-inspector/);
+await assert.rejects(import("@g-ai/tabs-ui/react"), /escaped|Cannot find|ERR_MODULE_NOT_FOUND/);
+assert.match(readFileSync(new URL(import.meta.resolve("@g-ai/tabs-ui/mesh-inspector.css")), "utf8"), /foss-earth-mesh-inspector/);

@@ -1,6 +1,6 @@
 .foss-earth-mesh-inspector {
   min-width: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-mesh-inspector p {
@@ -18,7 +18,7 @@
 
 .foss-earth-mesh-inspector__actions button {
   width: auto;
-  padding: 5px 9px;
+  padding: calc(5px * var(--ui-padding-scale, 1)) calc(9px * var(--ui-padding-scale, 1));
   border: 1px solid currentColor;
   border-radius: 6px;
   color: inherit;
@@ -35,7 +35,7 @@
 
 .foss-earth-mesh-inspector__tree .foss-earth-mesh-inspector__tree {
   margin-inline-start: 9px;
-  padding-inline-start: 9px;
+  padding-inline-start: calc(9px * var(--ui-padding-scale, 1));
   border-inline-start: 1px solid #64748b;
   border-inline-start-color: color-mix(in srgb, currentColor 25%, transparent);
 }
@@ -43,12 +43,12 @@
 .foss-earth-mesh-inspector__tree summary {
   width: fit-content;
   max-width: 100%;
-  padding: 2px 0;
+  padding: calc(2px * var(--ui-padding-scale, 1)) 0;
   cursor: pointer;
 }
 
 .foss-earth-mesh-inspector__leaf {
-  padding: 2px 0 2px 14px;
+  padding: calc(2px * var(--ui-padding-scale, 1)) 0 calc(2px * var(--ui-padding-scale, 1)) calc(14px * var(--ui-padding-scale, 1));
 }
 
 .foss-earth-mesh-inspector .foss-earth-mesh-inspector__selection {
@@ -56,7 +56,7 @@
   align-items: center;
   gap: 5px;
   max-width: calc(100% - 16px);
-  padding: 3px 7px;
+  padding: calc(3px * var(--ui-padding-scale, 1)) calc(7px * var(--ui-padding-scale, 1));
   border: 1px solid #64748b;
   border-color: color-mix(in srgb, currentColor 25%, transparent);
   border-radius: 12px;
@@ -88,7 +88,7 @@
 }
 
 .foss-earth-mesh-inspector__kind {
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-mesh-inspector :is(summary, input, button):focus-visible {
