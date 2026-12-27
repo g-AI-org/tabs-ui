@@ -231,18 +231,18 @@ overlay's lifetime, and releases its content handles after unmount. Camera input
 the overlay does not use passes through. Structural overlay port types are
 exported from the windowing entry, so browser declarations do not need React.
 
-Below 516 CSS pixels, the phone layout puts a full-width tab window above the
-full-width log. Their grips sit mid-bottom and change only the height. The
-window uses at most half the viewport height, and
-`geometry.observeHeight` keeps the log below its current height when resized,
-minimized or restored; the browser geometry adapter supplies this observer.
-Custom geometry ports can omit it to use the window element's browser observer.
-Wider screens retain the log beside one window, or centered between two windows
-when they fit. Windows keep the widths they are given: widening one of two past
-the room for both keeps it on its side with the other's tabs and the log beside
-it, against the other edge, and widening it further puts the log under it, as
-wide as it. A resized log does not shrink that window to bring the other back.
-Tabs return to their saved windows when there is room for both again.
+In overlay, drag a lone window's corner toward the opposite edge to fill the
+available width. When the empty side's **+** no longer fits, it disappears
+and the grip moves to the bottom center. The **+** in the tab strip stays
+available. Drag the grip toward the window's original side to narrow it and
+bring the outside **+** back. Dragging a tab also reveals the empty side as a
+drop target. With two windows open, each keeps at least 160 CSS pixels.
+
+Below 516 CSS pixels, ordinary tabs share one window and return to their
+saved sides when space allows. Its overlay grip stays at the bottom center
+and can resize both dimensions. In split, a single window spans the width
+and its grip adjusts only the height. The log stays in a tab unless the
+host enables inset edges and there is room to float it in the center.
 
 With more tabs than fit, the tab strip hides the browser's scrollbar: phones,
 tablets, Macs and Firefox draw it over the bottom of the tabs, where it takes

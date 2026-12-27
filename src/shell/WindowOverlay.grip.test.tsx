@@ -165,6 +165,88 @@ it.each(["left", "right"] as const)("keeps a lone %s window on its side through 
   }
 });
 
+it.each(["left", "right"] as const)("widens a lone %s overlay past the two-window limit and back with the same grip", async side => {
+  const other = opposite(side);
+  const { root, panel, grip, launcher } = await mount(720, "overlay", side, "flush");
+  try {
+    const handle = grip(side)!;
+    const button = launcher(other)!.querySelector(".foss-earth-panel-launcher-button")!;
+    const launcherWidth = Number.parseFloat(getComputedStyle(button).width);
+    const moveTo = (width: number) => pointer(handle, "pointermove", outward(side, width - 320));
+    await pointer(handle, "pointerdown");
+    await moveTo(720 - launcherWidth);
+    expect(panel(side)!.style.width).toBe(`${720 - launcherWidth}px`);
+    expect(launcher(other)).not.toBeNull();
+    expect(handle.dataset.at).toBe("corner");
+    await moveTo(720 - launcherWidth + 1);
+    expect(launcher(other)).toBeNull();
+    expect(handle.dataset.at).toBe("bottom");
+    await moveTo(720);
+    expect(panel(side)!.style.width).toBe("720px");
+    expect(panel(side)!.querySelector(".foss-earth-tab-add")).not.toBeNull();
+    expect(grip(side)).toBe(handle);
+    expect(handle.dataset).toMatchObject({ axes: "both", at: "bottom" });
+    expect(getComputedStyle(handle).left).toBe("calc(50% - 12px)");
+    expect(panel(side)!.closest('[data-full-width="true"]')).not.toBeNull();
+    await moveTo(620);
+    expect(panel(side)!.style.width).toBe("620px");
+    expect(panel(side)!.closest('[data-full-width="true"]')).toBeNull();
+    expect(launcher(other)).not.toBeNull();
+    expect(handle.dataset.at).toBe("corner");
+    await pointer(handle, "pointerup", outward(side, 300));
+  } finally { await act(async () => root.unmount()); }
+});
+
+it.each(["flush", "inset"] as const)("snaps a wide overlay at the edge, remembers it and restores the launcher with %s edges", async edges => {
+  const full = edges === "inset" ? 708 : 720;
+  stored.set(SAVED_WORKSPACE_STORAGE_KEY, JSON.stringify({
+    primary: { tabs: [], width: 900 },
+    secondary: { tabs: ["a"], activeTab: "a", width: 320 },
+  }));
+  const first = await mount(720, "overlay", "saved", edges);
+  try {
+    // A grab off the center of the handle can run out of screen before the corner reaches it.
+    await drag(first.grip("right")!, -(full - 320 - 8), -40);
+    expect(first.panel("right")!.style.width).toBe(`${full}px`);
+    expect(first.launcher("left")).toBeNull();
+    expect(JSON.parse(stored.get(SAVED_WORKSPACE_STORAGE_KEY)!).primary.width).toBe(900);
+  } finally { await act(async () => first.root.unmount()); }
+  const reloaded = await mount(720, "overlay", "saved", edges);
+  try {
+    const handle = reloaded.grip("right")!;
+    expect(handle.dataset).toMatchObject({ axes: "both", at: "bottom" });
+    expect(reloaded.launcher("left")).toBeNull();
+    await reloaded.resizeScreen(800);
+    expect(reloaded.panel("right")!.style.width).toBe(`${full}px`);
+    expect(reloaded.launcher("left")).not.toBeNull();
+    expect(handle.dataset.at).toBe("corner");
+    await reloaded.resizeScreen(720);
+    expect(handle.dataset.at).toBe("bottom");
+    await drag(handle, 100, 0);
+    expect(reloaded.panel("right")!.style.width).toBe(`${full - 100}px`);
+    expect(reloaded.launcher("left")).not.toBeNull();
+    expect(handle.dataset.at).toBe("corner");
+    await act(async () => reloaded.launcher("left")!.querySelector("button")!.click());
+    expect(reloaded.panel("left")!.querySelector(".foss-earth-new-tab")).not.toBeNull();
+    expect(reloaded.panel("right")!.style.width).toBe(edges === "flush" ? "548px" : "524px");
+  } finally { await act(async () => reloaded.root.unmount()); }
+});
+
+it("makes room for the launcher while minimized without losing the full width", async () => {
+  const { root, panel, grip, launcher } = await mount(720, "overlay", "right", "flush");
+  try {
+    await drag(grip("right")!, -400, 0);
+    await drag(grip("right")!, 0, 0);
+    expect(panel("right")!.dataset.collapsed).toBe("true");
+    expect(launcher("left")).not.toBeNull();
+    expect(panel("right")!.style.maxWidth).toBe("690px");
+    await act(async () => panel("right")!.querySelector<HTMLButtonElement>(".foss-earth-tab-button")!.click());
+    expect(panel("right")!.style.width).toBe("720px");
+    expect(grip("right")!.dataset.at).toBe("bottom");
+    expect(launcher("left")).toBeNull();
+  } finally { await act(async () => root.unmount()); }
+});
+
 it.each(["left", "right"] as const)("folds two windows toward the focused %s side without changing their saved homes", async side => {
   const mounted = await mount(900, "overlay", "both", "flush");
   try {
@@ -267,8 +349,9 @@ it.each(["left", "right"] as const)("reverses a compact %s side switch in the sa
   }
 });
 
-it.each(["left", "right"] as const)("reveals the opposite drop target only while dragging from the compact %s window, then remembers the tab's new side", async side => {
-  const mounted = await mount(390, "overlay", side, "flush");
+const dropCases = [390, 720].flatMap(width => (["left", "right"] as const).map(side => ({ width, side })));
+it.each(dropCases)("reveals the opposite drop target for the full-width $side window at $width px and remembers the move", async ({ width, side }) => {
+  const mounted = await mount(width, "overlay", side, "flush");
   const other = opposite(side);
   const data = new Map<string, string>();
   const dataTransfer = {
@@ -282,10 +365,13 @@ it.each(["left", "right"] as const)("reveals the opposite drop target only while
     target.dispatchEvent(event);
   });
   try {
+    const startWidth = Number.parseFloat(mounted.panel(side)!.style.width);
+    if (startWidth < width) await drag(mounted.grip(side)!, outward(side, width - startWidth), 0);
     expect(mounted.launcher(other)).toBeNull();
     const tab = mounted.panel(side)!.querySelector<HTMLElement>('.foss-earth-tab-shell')!;
     await send(tab, "dragstart");
     expect(mounted.launcher(other)!.classList.contains("foss-earth-panel-launcher-drop-active")).toBe(true);
+    expect(Number(getComputedStyle(mounted.launcher(other)!).zIndex)).toBeGreaterThan(Number(getComputedStyle(mounted.panel(side)!).zIndex));
     await send(tab, "dragend");
     expect(mounted.launcher(other)).toBeNull();
     // Start again and drop A, leaving B's canonical home on the original side.

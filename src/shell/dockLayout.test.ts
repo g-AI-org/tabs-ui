@@ -194,6 +194,23 @@ describe("shared window and log layout", () => {
     });
   });
 
+  it.each(["flush", "inset"] as const)("lets a lone overlay use the available width with %s edges, even if the empty side remembers a wide window", edges => {
+    const input = {
+      availableWidth: 720, primaryWidth: 700, secondaryWidth: 620, logWidth: null, edges,
+      open: { left: false, right: true }, widened: "left" as const,
+    };
+    const full = edges === "flush" ? 720 : 708;
+    expect(resolveDockLayout(input)).toMatchObject({
+      mode: "columns", side: "right", windowWidthFixed: false, secondaryWidth: 620, maxWindowWidth: full,
+    });
+    expect(resolveDockLayout({ ...input, secondaryWidth: 1000 })).toMatchObject({
+      secondaryWidth: full, maxWindowWidth: full, logVisible: false,
+    });
+    const both = resolveDockLayout({ ...input, open: { left: true, right: true }, widened: "right" });
+    expect(both.primaryWidth).toBe(160);
+    expect(both.secondaryWidth).toBe(edges === "flush" ? 548 : 524);
+  });
+
   it("lets a choice select overlay on a phone and split on a wide screen", () => {
     expect(resolveDockLayout({ ...insetPreferences, primaryWidth: null, secondaryWidth: null, availableWidth: 390, presentation: "overlay" })).toMatchObject({
       mode: "stacked", presentation: "overlay", secondaryWidth: 378,

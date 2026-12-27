@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { openOrSelectTabInWorkspace, closeTabInWorkspace, placeTabInWorkspace, setWorkspaceSlotCollapsed, setWorkspaceSlotSize, slotIdForOpenTab } from "../windowing/core/workspaceState.js";
 import { WorkspaceDockSlot } from "../windowing/react/WorkspaceDockSlot.js";
+import { snapPanelWidth } from "../windowing/react/panelWidth.js";
 import { useWindowWorkspace } from "../windowing/react/useWindowWorkspace.js";
 import type { WindowSearchEntry, WindowTabDefinition, WindowWorkspaceState, WindowSlotId } from "../windowing/core/types.js";
 import type { SettingsStorage } from "@g-ai/ui/settings";
@@ -18,6 +19,10 @@ import { useSecondaryTouchClick } from "../windowing/react/useSecondaryTouchClic
 import { useSecondaryTouchScroll } from "../windowing/react/useSecondaryTouchScroll.js";
 import type { OverlayContextPolicy, WindowOverlayHandle, WindowOverlayGeometry, WindowOverlayLogSize, WindowOverlayLayoutPort } from "../windowing/core/overlayPorts.js";
 export type { OverlayContextPolicy, WindowOverlayHandle, WindowOverlayGeometry, WindowOverlayLogSize, WindowOverlayLayoutPort } from "../windowing/core/overlayPorts.js";
+
+/** Width of the empty-side + button in windowing.css. */
+const LAUNCHER_WIDTH = 30;
+
 /** What a host draws when two surface tabs share one body. */
 export interface WindowOverlaySurfaces<TabId extends string> {
   /** The body the two selected surface tabs share, under both tab strips and across the space between them. */
@@ -255,6 +260,17 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
   const holdLog = joined !== null || (logHeld && logTabShown);
   if (holdLog !== logHeld) setLogHeld(holdLog);
   const layout = holdLog && sized.mode === "dual" ? resolveDockLayout({ ...layoutInput, floatingLog: false }) : sized;
+  const loneOverlay = layout.mode !== "stacked" && layout.presentation === "overlay" && layoutInput.open.left !== layoutInput.open.right;
+  const widthWithLauncher = layout.maxWindowWidth - LAUNCHER_WIDTH;
+  const windowWidth = (slotId: WindowSlotId): number => {
+    const width = slotId === "primary" ? layout.primaryWidth : layout.secondaryWidth;
+    // A minimized strip can scroll to leave the launcher accessible. Restore its full size on expansion.
+    return loneOverlay && display[slotId].collapsed ? Math.min(width, widthWithLauncher) : width;
+  };
+  const sideSlot = layout.side === "left" ? "primary" : "secondary";
+  const sideWidth = windowWidth(sideSlot);
+  const hideLauncher = loneOverlay && sideWidth > widthWithLauncher;
+  const fullWidth = !imageCompact && !display[sideSlot].collapsed && sideWidth === availableWidth;
   const [joinedHeight, setJoinedHeight] = useState<number | null>(null);
   if (!joined && joinedHeight !== null) setJoinedHeight(null);
   const preferredSlot: WindowSlotId = presented === "both" ? "primary" : presented;
@@ -278,16 +294,20 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
 
   const resizeWindow = (slotId: WindowSlotId, width: number): void => {
     setResizePriority("windows");
+    // Full width follows a phone's viewport. On a wider screen keep the
+    // chosen pixel width, so widening the browser can reveal the + again.
+    const savedWidth = layout.mode === "stacked" && width >= layout.maxWindowWidth ? null
+      : loneOverlay ? snapPanelWidth(width, layout.maxWindowWidth) : width;
     // Remember which window fills the screen if it later becomes a phone.
     if (layout.mode === "dual" || layout.mode === "columns") setWidened(slotId === "primary" ? "left" : "right");
     workspace.setState((current) => {
       // Start from what the user sees when switching from resizing the log.
       // Otherwise an untouched dock can jump back to its old preferred width.
       const other = slotId === "primary" ? "secondary" : "primary";
-      const baseline = resizePriority === "log"
+      const baseline = resizePriority === "log" && !loneOverlay
         ? setWorkspaceSlotSize(current, other, { width: other === "primary" ? layout.primaryWidth : layout.secondaryWidth })
         : current;
-      return setWorkspaceSlotSize(baseline, slotId, { width: layout.mode === "stacked" && width >= layout.maxWindowWidth ? null : width });
+      return setWorkspaceSlotSize(baseline, slotId, { width: savedWidth });
     });
   };
 
@@ -298,7 +318,7 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
   shownLayout.current = layout;
   const settleResize = (slotId: WindowSlotId): void => {
     const shown = shownLayout.current;
-    if (shown.mode === "stacked" || shown.windowWidthFixed) return;
+    if (shown.mode === "stacked" || shown.windowWidthFixed || loneOverlay) return;
     const other = slotId === "primary" ? "secondary" : "primary";
     const width = (id: WindowSlotId): number => (id === "primary" ? shown.primaryWidth : shown.secondaryWidth);
     workspace.setState((current) => {
@@ -680,8 +700,8 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
   const flushPanel = layout.edges === "flush" ? { edgeOffsetPx: 0, topOffsetPx: "env(safe-area-inset-top, 0px)" } : undefined;
   // The grip changes the width exactly when the layout uses it, so its arrows cannot promise a
   // width the layout throws away. Only split fixes the width: that window touches the screen's
-  // edges, and on a phone stays at most half the screen. A phone's overlay window keeps both
-  // sizes, with the grip mid-bottom, away from the screen edge its corner would be on.
+  // edges, and on a phone stays at most half the screen. Center an overlay grip when
+  // the corner gets too close to the edge, keeping both axes and the same pointer capture.
   const singlePanel = layout.windowWidthFixed
     ? {
         ...(layout.mode === "stacked" ? { expandedMaxHeightCss: "50dvh", maxHeightRatio: 0.5 } : {}),
@@ -689,8 +709,7 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
         edgeOffsetPx: 0,
         topOffsetPx: "env(safe-area-inset-top, 0px)",
       }
-    : layout.mode === "stacked" ? { resizeGripAt: "bottom" as const, ...flushPanel } : flushPanel;
-  const compactWidth = layout.side === "left" ? layout.primaryWidth : layout.secondaryWidth;
+    : layout.mode === "stacked" || hideLauncher ? { resizeGripAt: "bottom" as const, ...flushPanel } : flushPanel;
   const panelProps = (slotId: WindowSlotId) => ({
     initialHeight: display[slotId].height ?? 512,
     onHeightChange: (height: number) => workspace.setSize(slotId, { height }),
@@ -720,7 +739,13 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
   };
 
   return (
-    <div {...secondaryTouch} ref={setOverlay} className="foss-earth-window-overlay" data-image-compact={imageCompact ? "true" : undefined}>
+    <div
+      {...secondaryTouch}
+      ref={setOverlay}
+      className="foss-earth-window-overlay"
+      data-image-compact={imageCompact ? "true" : undefined}
+      data-full-width={fullWidth ? "true" : undefined}
+    >
       {slotOrder.map((slotId, identity) => {
         const primary = slotId === "primary";
         const side = primary ? "left" : "right";
@@ -729,6 +754,7 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
           side={side}
           slotId={slotId}
           visible={presented === "both" || presented === slotId || tabDragSide !== null}
+          showLauncherWhenEmpty={!hideLauncher || tabDragSide !== null}
           emptyDropActive={tabDragSide !== null && tabDragSide !== side}
           workspaceState={display}
           rowLabel={imageCompact ? (primary ? "Left" : "Right") : undefined}
@@ -742,7 +768,7 @@ export function WindowOverlay<TabId extends string>({ tabDefinitions: suppliedTa
           tabPicker={tabPicker}
           onTabPickerChange={onTabPickerChange}
           restoreOnTabSelect
-          width={imageCompact ? compactWidth : primary ? layout.primaryWidth : layout.secondaryWidth}
+          width={imageCompact ? sideWidth : windowWidth(slotId)}
           maxWidth={layout.maxWindowWidth}
           dockPanelProps={panelProps(slotId)}
           addMenuOpen={primary ? primaryAddOpen : secondaryAddOpen}

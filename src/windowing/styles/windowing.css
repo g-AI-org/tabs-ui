@@ -4,14 +4,16 @@
   pointer-events: none;
 }
 
-/* A phone's window is the top band: it meets the top and side edges, and the world is drawn under it. */
-html[data-world-presentation="split"] .foss-earth-dock-panel {
+/* A full-width overlay meets both edges. Keep the grip centered and clear both safe areas. */
+html[data-world-presentation="split"] .foss-earth-dock-panel,
+.foss-earth-window-overlay[data-full-width="true"] > .foss-earth-dock-panel {
   border-top: 0;
   border-right: 0;
   border-left: 0;
   border-radius: 0;
 }
-html[data-world-presentation="split"] .foss-earth-dock-panel-clip {
+html[data-world-presentation="split"] .foss-earth-dock-panel-clip,
+.foss-earth-window-overlay[data-full-width="true"] > .foss-earth-dock-panel .foss-earth-dock-panel-clip {
   padding-right: env(safe-area-inset-right, 0px);
   padding-left: env(safe-area-inset-left, 0px);
 }
@@ -592,8 +594,7 @@ html[data-world-presentation="split"] .foss-earth-joined-surface {
   cursor: nesw-resize;
 }
 
-/* From the middle of the bottom edge: a panel as wide as the screen changes only its height there,
-   and a phone's one window, whose corner is at the screen's edge, both sizes. */
+/* The bottom grip changes both dimensions in overlay and only height in split. */
 .foss-earth-dock-panel .foss-earth-dock-panel-resize-handle[data-at="bottom"] {
   right: auto;
   left: calc(50% - 12px);
@@ -641,6 +642,8 @@ html[data-world-presentation="split"] .foss-earth-joined-surface {
 }
 
 .foss-earth-panel-launcher-drop-active {
+  /* A full-width panel can cover the opposite drop target, in either DOM order. */
+  z-index: 11;
   display: grid;
   align-items: start;
   justify-items: stretch;

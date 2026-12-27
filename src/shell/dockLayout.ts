@@ -46,8 +46,8 @@ export interface DockLayoutInput {
   /** Overlay at every width unless Split is explicitly chosen. */
   presentation?: WorldPresentationChoice;
   /**
-   * Which sides have a tab open. When split leaves one side empty, that window
-   * takes the whole width. Absent means both sides are occupied.
+   * Which sides have a tab open. A lone window can use the whole width in
+   * overlay and always does in split. Absent means both sides are occupied.
    */
   open?: { left: boolean; right: boolean };
   /**
@@ -135,17 +135,18 @@ export function resolveDockLayout(input: DockLayoutInput): DockLayout {
   const openRight = input.open?.right !== false;
   // Fitting may combine two occupied windows, but never moves a lone window
   // away from the side the person chose.
-  const side = openLeft !== openRight ? (openLeft ? "left" : "right") : input.compactSide ?? input.widened ?? "right";
+  const lone = openLeft !== openRight;
+  const side = lone ? (openLeft ? "left" : "right") : input.compactSide ?? input.widened ?? "right";
   const requestedPrimary = input.primaryWidth ?? DEFAULT_DOCK_WIDTH;
   const requestedSecondary = input.secondaryWidth ?? DEFAULT_DOCK_WIDTH;
   const flush = input.edges !== "inset";
   const edges: WorldEdges = flush ? "flush" : "inset";
+  const presentation = chosenPresentation(input.presentation);
+  const full = presentation === "split" || flush ? width : Math.max(0, width - OVERLAY_EDGE * 2);
   if (width < STACKED_BREAKPOINT) {
-    const presentation = chosenPresentation(input.presentation);
     // Split draws the world only under the band, so its window spans the width.
     // Overlay floats the window on the world: it starts full width and can be narrowed.
     const widthFixed = presentation === "split";
-    const full = widthFixed || flush ? width : Math.max(0, width - OVERLAY_EDGE * 2);
     const shown = (requested: number | null): number => (widthFixed ? full : clampWidth(requested ?? full, full));
     const hidden = (requested: number): number => clampWidth(requested, Math.max(full, MIN_DOCK_WIDTH));
     return {
@@ -161,18 +162,16 @@ export function resolveDockLayout(input: DockLayoutInput): DockLayout {
     };
   }
 
-  const widePresentation = chosenPresentation(input.presentation);
   // One window in split uses the whole width. The empty side stays a launcher, not a blank half.
-  if (widePresentation === "split" && openLeft !== openRight) {
-    const span = openLeft ? "left" : "right";
+  if (presentation === "split" && lone) {
     return {
       mode: "columns",
       presentation: "split",
       edges,
-      side: span,
+      side,
       windowWidthFixed: true,
-      primaryWidth: span === "left" ? width : clampWidth(requestedPrimary, Math.max(width, MIN_DOCK_WIDTH)),
-      secondaryWidth: span === "right" ? width : clampWidth(requestedSecondary, Math.max(width, MIN_DOCK_WIDTH)),
+      primaryWidth: openLeft ? width : clampWidth(requestedPrimary, width),
+      secondaryWidth: openRight ? width : clampWidth(requestedSecondary, width),
       maxWindowWidth: width,
       ...hiddenLog(width),
     };
@@ -181,14 +180,21 @@ export function resolveDockLayout(input: DockLayoutInput): DockLayout {
   const requestedLog = Math.max(MIN_LOG_WIDTH, input.logWidth ?? 560);
   const logPriority = input.priority === "log" && input.logWidth !== null;
   const floatingLog = input.floatingLog !== false && !flush;
-  const fitted = fitColumns(requestedPrimary, requestedSecondary, width, input.widened, edges === "flush" ? GAP : GAP * 3);
+  const fitted = fitColumns(requestedPrimary, requestedSecondary, width, lone ? side : input.widened, flush ? GAP : GAP * 3);
+  if (lone) {
+    // The empty side still needs a drop preview, but its minimum and the
+    // inter-window gap must not constrain the open window's grip.
+    fitted.maxWindowWidth = full;
+    if (openLeft) fitted.primaryWidth = clampWidth(requestedPrimary, full);
+    else fitted.secondaryWidth = clampWidth(requestedSecondary, full);
+  }
   if (logPriority && floatingLog) {
     const sideCapacity = (width - requestedLog) / 2 - GAP * 2;
     if (sideCapacity >= MIN_DOCK_WIDTH) {
       const logWidth = requestedLog;
       return {
         mode: "dual",
-        presentation: widePresentation,
+        presentation,
         edges,
         logVisible: true,
         side,
@@ -215,7 +221,7 @@ export function resolveDockLayout(input: DockLayoutInput): DockLayout {
     const logWidth = Math.min(requestedLog, centerCapacity);
     return {
       mode: "dual",
-      presentation: widePresentation,
+      presentation,
       edges,
       logVisible: true,
       side,
@@ -232,7 +238,7 @@ export function resolveDockLayout(input: DockLayoutInput): DockLayout {
 
   return {
     mode: "columns",
-    presentation: widePresentation,
+    presentation,
     edges,
     side,
     windowWidthFixed: false,
