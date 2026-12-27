@@ -167,6 +167,13 @@ supplies the `--foss-hud-*` positioning variables; `--globe-accent` is optional.
 
 ## Log, diagnostics, theme and host views
 
+- `bootTerminal()` treats module scripts as required by default. Add
+  `data-boot-optional="Agent bridge"` to a module script that the app can run
+  without. If that script or one of its imports fails to load, the terminal
+  reports the named feature in the app log and leaves startup running.
+  Use a short public label. Independent scripts can also use `async` after the
+  boot listener in the body. The dev server preserves both attributes while
+  it prepares dependencies.
 - `createDial(options)` and `wrapTurn` (browser entry) build a cyclic dial with
   drag, keyboard, marks and label placement. The host supplies the readouts and
   callbacks, for example Sky's astronomy and clock.
@@ -177,6 +184,11 @@ supplies the `--foss-hud-*` positioning variables; `--globe-accent` is optional.
   minimize and resize. It never allocates a dock or mounts itself; the host
   destroys it. `browserGameLogPorts` and `createBrowserClipboard` adapt browser
   objects.
+- While a tab hosts the log, `revealGameLogErrors(element, showTab)` calls
+  `showTab` for new errors, including failures recorded before the tab mounted.
+  Call the returned function on unmount. A line changing from progress to
+  error reveals the log once. Updating its repeat count leaves the current
+  tab alone.
 - `createDiagnostics({ settings, log, parts, trailEnvironment, page?, console? })`
   records settings, log lines and errors, and builds reports from the supplied
   identity, device and renderer snapshots, clock and feature state.

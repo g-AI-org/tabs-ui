@@ -28,7 +28,7 @@ export interface BootDevConfig {
   statusUrl: string;
   streamUrl: string;
   waiting: boolean;
-  deferredModules?: string[];
+  deferredModules?: { src: string; optional?: string; async?: boolean }[];
   initial?: BootDevSnapshot;
 }
 
@@ -268,11 +268,12 @@ export function installBootDevStatus(
     control.setNote("");
     control.setLine("download", "Loading app modules from dev server…", "info");
     control.setProgress(0.8, true);
-    for (const src of config.deferredModules ?? []) {
+    for (const module of config.deferredModules ?? []) {
       const script = document.createElement("script");
       script.type = "module";
-      script.async = false;
-      script.src = src;
+      script.async = module.async ?? false;
+      if (module.optional) script.dataset.bootOptional = module.optional;
+      script.src = module.src;
       document.body.append(script);
     }
     trackDevModules(0.8);
@@ -344,6 +345,7 @@ export function installBootDevStatus(
         return;
       }
 
+      let probeFailed = false;
       if (src) {
         try {
           const probe = await view.fetch(src, { cache: "no-store" });
@@ -366,8 +368,9 @@ export function installBootDevStatus(
             return;
           }
         } catch {
-          waitForRestartAndReload();
-          return;
+          // A browser can block just this URL while the server stays online.
+          // Recheck the server below before treating it as a restart.
+          probeFailed = true;
         }
       }
 
@@ -412,7 +415,8 @@ export function installBootDevStatus(
         return;
       }
       stopAll();
-      control.boot.fail(`A module imported by ${displayPath} failed to load. Check the dev server terminal or browser console, then reload.`);
+      const failed = probeFailed ? displayPath : `A module imported by ${displayPath}`;
+      control.boot.fail(`${failed} failed to load. Check the dev server terminal or browser console, then reload.`);
     })();
     return true;
   });

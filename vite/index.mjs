@@ -295,10 +295,15 @@ const DEV_STATUS_SUFFIX = "__foss-earth/dev-status";
 const DEV_STREAM_SUFFIX = "__foss-earth/dev-status/stream";
 const MODULE_SCRIPT_TAG = /<script\b([^>]*\btype=["']?module["']?[^>]*)>\s*<\/script>/gi;
 const SCRIPT_SRC_ATTR = /\bsrc=["']([^"']+)["']/i;
+const OPTIONAL_MODULE_ATTR = /\sdata-boot-optional=["']([^"']+)["']/i;
+const ASYNC_MODULE_ATTR = /\sasync(?=\s|=|$)/i;
 const VITE_INTERNAL_MODULE = /(?:^|\/)(?:@vite\/|@react-refresh(?:\b|$))/;
 
 function clipServerError(message) {
   const clean = String(message ?? "").replace(ANSI_ESCAPE, "").split(/\r?\n/).map(line => line.trim()).find(Boolean) ?? "";
+  // Vite forwards client errors to the same logger. They say nothing about
+  // server readiness and can belong to an entirely different browser.
+  if (/^\[(?:console\.error|Unhandled error|Unhandled rejection)\]/.test(clean)) return "";
   return clean.length > 240 ? `${clean.slice(0, 237)}...` : clean;
 }
 
@@ -531,7 +536,8 @@ function deferAppModuleScripts(htmlSection, deferredModules) {
     if (!srcMatch) return tag;
     const src = srcMatch[1];
     if (VITE_INTERNAL_MODULE.test(src)) return tag;
-    deferredModules.push(src);
+    const optional = OPTIONAL_MODULE_ATTR.exec(attrs)?.[1];
+    deferredModules.push({ src, optional, async: ASYNC_MODULE_ATTR.test(attrs) || undefined });
     return "";
   });
 }
@@ -555,6 +561,7 @@ export function bootTerminal(options = {}) {
       // Pre-transpile inline runtimes before the first HTML request arrives.
       bootStyle(theme);
       inlineRuntime("../diagnostics/startupCheckpoint.ts", "Startup checkpoint runtime");
+      inlineRuntime("../diagnostics/errorCapture.ts", "Startup error capture");
       inlineRuntime("bootTerminal.ts", "The boot terminal's runtime");
       inlineRuntime("bootDevStatus.ts", "The boot terminal's dev status runtime");
       const tracker = createDevStartupTracker(server);
@@ -613,10 +620,8 @@ export function bootTerminal(options = {}) {
         }
 
         const graphJson = JSON.stringify(graph).replace(/</g, "\\u003c");
-        const bootCall = devRuntime
-          ? `const __bootCtrl = installBootTerminal(window, ${graphJson});${devRuntime}`
-          : `installBootTerminal(window, ${graphJson});`;
-        const runtime = `"use strict";(()=>{\n${inlineRuntime("../diagnostics/startupCheckpoint.ts", "Startup checkpoint runtime")}\ninstallEarlyStartupCheckpoint(window);\n${inlineRuntime("bootTerminal.ts", "The boot terminal's runtime")}\n${bootCall}\n})();`;
+        const bootCall = `const __bootCtrl = installBootTerminal(window, ${graphJson}, captureErrors);${devRuntime}`;
+        const runtime = `"use strict";(()=>{\n${inlineRuntime("../diagnostics/startupCheckpoint.ts", "Startup checkpoint runtime")}\ninstallEarlyStartupCheckpoint(window);\n${inlineRuntime("../diagnostics/errorCapture.ts", "Startup error capture")}\n${inlineRuntime("bootTerminal.ts", "The boot terminal's runtime")}\n${bootCall}\n})();`;
         if (/<\/script|<!--/i.test(runtime)) throw new Error("The boot terminal's runtime cannot hold </script or <!--.");
 
         const initialLine = devWaiting && devSnap

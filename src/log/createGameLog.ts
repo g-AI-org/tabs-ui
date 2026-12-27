@@ -73,6 +73,23 @@ const DISMISS_MS = 160;
 /** A trackpad swipe that stops short of deleting springs back after this pause. */
 const WHEEL_SETTLE_MS = 150;
 
+// The log can receive an error before the shell has decided where to show it.
+// Keeping the request on its row also drops it if the error is resolved or removed.
+const UNREAD_ERROR = "data-unread-error";
+function consumeErrors(element: HTMLElement): boolean {
+  const unread = element.querySelectorAll(`[${UNREAD_ERROR}]`);
+  for (const row of unread) row.removeAttribute(UNREAD_ERROR);
+  return unread.length > 0;
+}
+
+/** While the log lives in a tab, select it once for each new batch of errors. */
+export function revealGameLogErrors(element: HTMLElement, showTab: () => void): () => void {
+  const reveal = (): void => { if (consumeErrors(element)) showTab(); };
+  const observer = new MutationObserver(reveal);
+  observer.observe(element, { subtree: true, attributes: true, attributeFilter: [UNREAD_ERROR] });
+  reveal();
+  return () => observer.disconnect();
+}
 
 function previewText(text: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
@@ -418,7 +435,9 @@ export function createGameLog(settings: SettingsRegistry, ports: GameLogPorts): 
       content = next.text;
       revision++;
       const tone = next.tone ?? "info";
+      const newError = tone === "error" && row.dataset.tone !== "error";
       row.dataset.tone = tone;
+      if (tone !== "error") row.removeAttribute(UNREAD_ERROR);
       row.toggleAttribute("data-transient", next.keepInHistory === false);
       icon.textContent = ICONS[tone];
       text.textContent = next.text;
@@ -455,6 +474,12 @@ export function createGameLog(settings: SettingsRegistry, ports: GameLogPorts): 
       if (revision === 1 || !next.silent) {
         row.removeAttribute("data-expired");
         setMinimized(false);
+        if (newError) {
+          // A long-running task can fail far below newer lines.
+          if (row !== lines.firstElementChild) lines.prepend(row);
+          lines.scrollTop = 0;
+          if (layoutRoot.dataset.logVisible !== "true") row.setAttribute(UNREAD_ERROR, "");
+        }
         schedule(row);
       }
       syncPeek();
@@ -466,7 +491,7 @@ export function createGameLog(settings: SettingsRegistry, ports: GameLogPorts): 
       const previousHeight = lines.scrollHeight;
       lines.prepend(row);
       update(entry);
-      if (readingHistory) lines.scrollTop += lines.scrollHeight - previousHeight;
+      if (readingHistory && entry.tone !== "error") lines.scrollTop += lines.scrollHeight - previousHeight;
       while (lines.childElementCount > maxLines()) {
         const oldest = lines.lastElementChild!;
         forgetTimers(oldest);
@@ -506,6 +531,7 @@ export function createGameLog(settings: SettingsRegistry, ports: GameLogPorts): 
   const syncLayout = (): void => {
     if (destroyed) return;
     const hosted = layoutRoot.dataset.logVisible === "false";
+    if (layoutRoot.dataset.logVisible === "true") consumeErrors(element);
     if (hosted) {
       openedByLayout = true;
       if (!open) setOpen(true);

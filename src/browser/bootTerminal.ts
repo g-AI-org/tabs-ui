@@ -94,7 +94,11 @@ const megabytes = (bytes: number): string => bytes >= 1e6 ? `${(bytes / 1e6).toF
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 
 /** Runs from the page's HTML, right after the terminal's markup. */
-export function installBootTerminal(view: Window & typeof globalThis, graph: BootGraph | null): BootTerminalControl | null {
+export function installBootTerminal(
+  view: Window & typeof globalThis,
+  graph: BootGraph | null,
+  captureErrors?: typeof import("../diagnostics/errorCapture.js").captureErrors,
+): BootTerminalControl | null {
   const document = view.document;
   const root = document.getElementById(BOOT_TERMINAL_ID);
   const list = root?.querySelector("ol");
@@ -113,6 +117,18 @@ export function installBootTerminal(view: Window & typeof globalThis, graph: Boo
     id: row.dataset.id ?? "", row, text: row.textContent ?? "", tone: "info", mirror: null,
   }));
   let log: BootLog | null = null;
+  const pendingErrors = new Set<string>();
+  const reportError = (text: string): void => {
+    if (log) log.print({ text, tone: "error" });
+    else if (pendingErrors.size < 20) pendingErrors.add(text);
+  };
+  // Until diagnostics takes over, a module that throws during evaluation would
+  // leave no trace in the app. Avoid copying arbitrary exceptions or URLs here.
+  const stopEarlyErrors = captureErrors?.(view, error => {
+    const where = error.where && /^[\w.-]+:\d+:\d+$/.test(error.where) ? ` in ${error.where}` : "";
+    const what = error.kind === "rejection" ? "Unhandled promise rejection during startup" : `Startup error${where}`;
+    reportError(`${what}. Check the browser console for details.`);
+  });
   let finished = false;
   let failed = false;
   let downloadFloor = 0;
@@ -290,16 +306,26 @@ export function installBootTerminal(view: Window & typeof globalThis, graph: Boo
     }).observe({ type: "paint", buffered: true });
   } catch { /* The mark is for measurement only. */ }
 
-  // A module the page needs that cannot be fetched stops the start before any app code can say so.
+  // A failed import is reported against its entry script, including when a dependency failed.
   view.addEventListener("error", event => {
     const target = event.target;
     if (target instanceof view.HTMLScriptElement && target.type === "module") {
+      const optional = target.dataset.bootOptional?.trim();
+      if (optional) {
+        // An optional module can fail before attach() or after the first frame.
+        // Keep its URL (which can include a local path or a token) out of the log.
+        const text = `${optional} failed to load. Continuing without it.`;
+        console.error(text);
+        reportError(text);
+        return;
+      }
       if (moduleErrorHandler?.(target) === true) return;
       boot.fail("The app could not download. Check the connection, then reload the page.");
     }
   }, true);
 
   const finish = (): void => {
+    stopEarlyErrors?.();
     finished = true;
     busy = false;
     bar.removeAttribute("data-busy");
@@ -324,8 +350,11 @@ export function installBootTerminal(view: Window & typeof globalThis, graph: Boo
     },
     attach(next) {
       if (log) return;
+      stopEarlyErrors?.();
       log = next;
       for (const line of lines) line.mirror = log.print({ text: line.text, tone: line.tone });
+      for (const text of pendingErrors) log.print({ text, tone: "error" });
+      pendingErrors.clear();
     },
     done() {
       if (finished || failed) return;
@@ -347,6 +376,7 @@ export function installBootTerminal(view: Window & typeof globalThis, graph: Boo
         return;
       }
       failed = true;
+      stopEarlyErrors?.();
       busy = false;
       bar.removeAttribute("data-busy");
       setNote("");

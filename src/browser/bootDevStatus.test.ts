@@ -39,7 +39,7 @@ class FakeEventSource {
   }
 }
 
-function setup(config: Partial<BootDevConfig> = {}) {
+function setup(config: Partial<BootDevConfig> = {}, storage = new Map<string, string>()) {
   FakeEventSource.instances = [];
   const waiting = config.waiting ?? true;
   document.body.innerHTML = `<div id="foss-earth-boot"><p class="fe-boot__title">FOSS Earth</p>`
@@ -48,7 +48,6 @@ function setup(config: Partial<BootDevConfig> = {}) {
   let clock = 100;
   const timers = new Map<number, { fn: () => void; interval: number | null; next: number }>();
   let nextTimer = 1;
-  const storage = new Map<string, string>();
   const reload = vi.fn();
   const fetchMock = vi.fn();
   const listeners = new Map<string, ((event: Event) => void)[]>();
@@ -103,7 +102,7 @@ function setup(config: Partial<BootDevConfig> = {}) {
     statusUrl: "/app/__foss-earth/dev-status",
     streamUrl: "/app/__foss-earth/dev-status/stream",
     waiting,
-    deferredModules: waiting ? ["/app/src/main.tsx"] : undefined,
+    deferredModules: waiting ? [{ src: "/app/src/main.tsx" }] : undefined,
     initial: waiting ? snap() : snap({ phase: "ready", progress: 0.8 }),
     ...config,
   });
@@ -114,11 +113,13 @@ function setup(config: Partial<BootDevConfig> = {}) {
   const lines = () => [...root.querySelectorAll<HTMLElement>("li")].map(li => [li.dataset.id, li.dataset.tone, li.textContent]);
   const note = () => root.querySelector<HTMLElement>(".fe-boot__note")?.textContent ?? "";
   const progress = () => Number(bar.getAttribute("aria-valuenow"));
-  const dispatchModuleError = (src = "/app/src/main.tsx") => {
-    const script = document.createElement("script");
-    script.type = "module";
-    script.setAttribute("src", src);
-    document.body.append(script);
+  const dispatchModuleError = (source: string | HTMLScriptElement = "/app/src/main.tsx") => {
+    const script = typeof source === "string" ? document.createElement("script") : source;
+    if (typeof source === "string") {
+      script.type = "module";
+      script.setAttribute("src", source);
+      document.body.append(script);
+    }
     const event = new Event("error");
     Object.defineProperty(event, "target", { value: script });
     for (const fn of listeners.get("error") ?? []) fn(event);
@@ -134,7 +135,7 @@ afterEach(() => {
 
 describe("bootDevStatus", () => {
   it("shows dev-server phases and progress while waiting, then launches deferred modules when ready", () => {
-    const t = setup({ waiting: true, deferredModules: ["/app/src/main.tsx"] });
+    const t = setup();
     expect(FakeEventSource.instances).toHaveLength(1);
     expect(t.lines()).toEqual([["dev", "info", "Waiting for dev server: scanning project dependencies (0.4 s)"]]);
     expect(t.note()).toContain("Vite is scanning imports");
@@ -173,8 +174,37 @@ describe("bootDevStatus", () => {
     expect(injected).toEqual(["/app/src/main.tsx"]);
   });
 
+  it("preserves optional modules through deferral and reserves recovery for the app", async () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const t = setup({ deferredModules: [
+      { src: "/app/headset.ts", optional: "Headset emulator" },
+      { src: "/app/src/main.tsx" },
+      { src: "/app/bridge.ts", optional: "Agent bridge", async: true },
+    ] });
+    FakeEventSource.instances[0]!.emit(snap({ phase: "ready" }));
+    const [headset, main, bridge] = document.querySelectorAll<HTMLScriptElement>('script[type="module"]');
+    expect(headset!.async).toBe(false);
+    expect(bridge!.async).toBe(true);
+    t.dispatchModuleError(bridge!);
+    t.dispatchModuleError(headset!);
+    await t.drain();
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(t.fetchMock).not.toHaveBeenCalled();
+    expect(t.reload).not.toHaveBeenCalled();
+    expect(t.control.isFailed()).toBe(false);
+    expect(t.control.isDownloadEnded()).toBe(false);
+
+    t.fetchMock
+      .mockResolvedValueOnce({ ok: true, json: async () => snap({ phase: "ready" }) })
+      .mockResolvedValueOnce({ ok: false, status: 500 });
+    t.dispatchModuleError(main!);
+    await t.drain();
+    expect(t.control.isFailed()).toBe(true);
+    expect(t.lines().at(-1)?.[2]).toContain("/app/src/main.tsx (HTTP 500)");
+  });
+
   it("falls back to JSON polling if the SSE stream errors", async () => {
-    const t = setup({ waiting: true, deferredModules: ["/app/src/main.tsx"] });
+    const t = setup();
     t.fetchMock.mockResolvedValueOnce({ ok: true, json: async () => snap({ phase: "ready", optimizedCount: 12, elapsedMs: 1200 }) });
     FakeEventSource.instances[0]!.fail();
     await t.drain();
@@ -222,6 +252,26 @@ describe("bootDevStatus", () => {
     expect(t.lines().at(-1)?.[2]).toContain("HTTP 500");
     expect(t.lines().at(-1)?.[2]).toContain("missing-pkg");
     expect(t.reload).not.toHaveBeenCalled();
+  });
+
+  it("limits retries when the app script is blocked but the dev server stays reachable", async () => {
+    const storage = new Map<string, string>();
+    const blockedStart = async () => {
+      const t = setup({ waiting: false }, storage);
+      const online = { ok: true, json: async () => snap({ phase: "ready" }) };
+      t.fetchMock.mockResolvedValueOnce(online).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(online);
+      t.dispatchModuleError();
+      await t.drain();
+      t.flush(150);
+      await t.drain();
+      t.flush(250);
+      return t;
+    };
+    expect((await blockedStart()).reload).toHaveBeenCalledOnce();
+    const second = await blockedStart();
+    expect(second.reload).not.toHaveBeenCalled();
+    expect(second.control.isFailed()).toBe(true);
+    expect(second.lines().at(-1)?.[2]).toContain("/app/src/main.tsx failed to load");
   });
 
   it("waits and reloads automatically if the dev server is temporarily unreachable", async () => {

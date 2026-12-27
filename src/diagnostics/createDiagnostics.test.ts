@@ -89,7 +89,7 @@ describe("injected diagnostics", () => {
     });
     diagnostics.attachRuntime(runtime()); diagnostics.attachRuntime(runtime());
     expect(stops.slice(0, 2).every(stop => stop.mock.calls.length === 1)).toBe(true);
-    lost(); expect(printed).toHaveLength(1);
+    lost(); expect(printed).toEqual([{ tone: "error", text: expect.stringContaining("GPU stopped drawing") }]);
     diagnostics.destroy(); diagnostics.destroy(); lost();
     diagnostics.log.print({ text: "Closed" });
     expect(stops.every(stop => stop.mock.calls.length === 1)).toBe(true);

@@ -3,7 +3,7 @@ import { createBrowserClipboard } from "../browser/clipboard.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSettingsRegistry } from "@g-ai/ui/settings";
 import { UI_PARAMETERS as INTERFACE_PARAMETERS } from "../settings/uiParameters.js";
-import { createGameLog as createInjectedGameLog, GAME_LOG_FADE_MS, GAME_LOG_LINE_MS, GAME_LOG_SIZE_EVENT, type GameLog, type GameLogSizeChange } from "./createGameLog.js";
+import { createGameLog as createInjectedGameLog, GAME_LOG_FADE_MS, GAME_LOG_LINE_MS, GAME_LOG_SIZE_EVENT, revealGameLogErrors, type GameLog, type GameLogSizeChange } from "./createGameLog.js";
 
 let log: GameLog;
 const rows = () => [...log.element.querySelectorAll<HTMLElement>(".game-log__line")];
@@ -24,6 +24,58 @@ afterEach(() => {
 });
 
 describe("game log", () => {
+  it("reveals outstanding errors once, even if the tab mounts late or is remounted", async () => {
+    log = createGameLog();
+    log.print({ text: "Removed", tone: "error" }).remove();
+    log.print({ text: "Retried", tone: "error" }).update({ text: "Ready", tone: "success" });
+    const show = vi.fn();
+    revealGameLogErrors(log.element, show)();
+    expect(show).not.toHaveBeenCalled();
+
+    const line = log.print({ text: "Failed", tone: "error" });
+    log.print({ text: "Also failed", tone: "error" });
+    revealGameLogErrors(log.element, show)();
+    expect(show).toHaveBeenCalledOnce();
+    const stop = revealGameLogErrors(log.element, show);
+    line.update({ text: "Failed twice", tone: "error" });
+    log.print({ text: "Recovering", tone: "warning" });
+    await Promise.resolve();
+    expect(show).toHaveBeenCalledOnce();
+    line.update({ text: "Ready", tone: "success" });
+    line.update({ text: "Failed again", tone: "error" });
+    await Promise.resolve();
+    expect(show).toHaveBeenCalledTimes(2);
+    stop();
+    log.print({ text: "After unmount", tone: "error" });
+    await Promise.resolve();
+    expect(show).toHaveBeenCalledTimes(2);
+  });
+
+  it("brings a failed task into view and leaves errors already shown in the floating log alone", async () => {
+    log = createGameLog();
+    log.print({ text: "Early error", tone: "error" });
+    document.documentElement.dataset.logVisible = "true";
+    await Promise.resolve();
+    const task = log.print({ text: "Loading", tone: "progress" });
+    log.print({ text: "Newer" });
+    const lines = log.element.querySelector<HTMLElement>(".game-log__lines")!;
+    lines.scrollTop = 100;
+    log.minimize();
+    task.update({ text: "Failed", tone: "error" });
+    expect(log.isMinimized()).toBe(false);
+    expect(rows()[0].textContent).toBe("✕Failed");
+    expect(lines.scrollTop).toBe(0);
+    document.documentElement.dataset.logVisible = "false";
+    await Promise.resolve();
+    const show = vi.fn();
+    const stop = revealGameLogErrors(log.element, show);
+    expect(show).not.toHaveBeenCalled();
+    log.print({ text: "Refreshing" }).update({ text: "Background tick", tone: "error", silent: true });
+    await Promise.resolve();
+    expect(show).not.toHaveBeenCalled();
+    stop();
+  });
+
   it("leaves retained line handles and detached actions inert after disposal", () => {
     vi.useFakeTimers(); log = createGameLog();
     const action = vi.fn();

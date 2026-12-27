@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootTerminal } from "../../vite/index.mjs";
+import { captureErrors } from "../diagnostics/errorCapture.js";
 import { attachBootLog, bootReady, bootStep, failBoot, finishBoot } from "./bootSteps.js";
 import { BOOT_TERMINAL_GLOBAL, installBootTerminal, type BootGraph, type BootLogEntry, type FossEarthBoot } from "./bootTerminal.js";
 import { isolationStatus } from "./isolation.js";
@@ -62,6 +63,7 @@ function page(graph: BootGraph | null, options: { reducedMotion?: boolean; isola
       listeners.push([type, listener, capture]);
       window.addEventListener(type, listener, capture);
     },
+    removeEventListener: window.removeEventListener.bind(window),
     setTimeout(run: () => void, ms = 0) { timeouts.push({ at: time + ms, run }); return timeouts.length; },
     setInterval: () => 1,
     clearInterval: () => {},
@@ -69,7 +71,7 @@ function page(graph: BootGraph | null, options: { reducedMotion?: boolean; isola
     __fossEarthIsolation: options.isolation ? { state: options.isolation } : undefined,
   };
   cleanups.push(() => { for (const [type, listener, capture] of listeners) window.removeEventListener(type, listener, capture); });
-  installBootTerminal(view as unknown as Window & typeof globalThis, graph);
+  installBootTerminal(view as unknown as Window & typeof globalThis, graph, captureErrors);
   const root = document.getElementById("foss-earth-boot")!;
   return {
     view,
@@ -270,6 +272,56 @@ describe("boot terminal", () => {
     document.body.append(module);
     module.dispatchEvent(new Event("error"));
     expect(terminal.lines().at(-1)).toEqual(["error", "The app could not download. Check the connection, then reload the page."]);
+  });
+
+  it("keeps early and late optional module failures in the app log without ending startup", () => {
+    const terminal = page(null, { reducedMotion: true });
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    cleanups.push(() => report.mockRestore());
+    const failModule = (label: string) => {
+      const script = document.createElement("script");
+      script.type = "module";
+      script.src = "/@fs/Users/private/dev.ts?token=secret";
+      script.dataset.bootOptional = label;
+      document.body.append(script);
+      script.dispatchEvent(new Event("error"));
+    };
+
+    failModule("Agent bridge");
+    expect(terminal.lines()).toEqual([["info", "Downloading the app…"]]);
+    expect(terminal.root.hasAttribute("data-failed")).toBe(false);
+    const log = fakeLog();
+    terminal.boot.attach(log);
+    terminal.boot.step("renderer", "Starting the renderer");
+    terminal.boot.done();
+    expect(terminal.root.isConnected).toBe(false);
+    failModule("Headset emulator");
+    const errors = log.calls.filter(([, entry]) => entry.tone === "error");
+    expect(errors).toEqual([
+      ["print", { text: "Agent bridge failed to load. Continuing without it.", tone: "error" }],
+      ["print", { text: "Headset emulator failed to load. Continuing without it.", tone: "error" }],
+    ]);
+    expect(report.mock.calls).toEqual(errors.map(([, entry]) => [entry.text]));
+  });
+
+  it("hands off early exceptions and rejections without leaking the address or duplicating later reports", () => {
+    const terminal = page(null);
+    const error = () => window.dispatchEvent(new ErrorEvent("error", {
+      filename: "https://dev.test/@fs/Users/private/extension.ts?token=secret",
+      message: "Failed at https://dev.test/?token=secret", lineno: 7, colno: 2,
+    }));
+    error();
+    window.dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop limit exceeded" }));
+    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: new DOMException("Stopped", "AbortError") }));
+    window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: new Error("secret") }));
+    const log = fakeLog();
+    terminal.boot.attach(log);
+    error();
+    expect(log.calls.filter(([, entry]) => entry.tone === "error")).toEqual([
+      ["print", { text: "Startup error in extension.ts:7:2. Check the browser console for details.", tone: "error" }],
+      ["print", { text: "Unhandled promise rejection during startup. Check the browser console for details.", tone: "error" }],
+    ]);
+    expect(terminal.root.hasAttribute("data-failed")).toBe(false);
   });
 
   it("keeps the recovery's offer once it goes", () => {

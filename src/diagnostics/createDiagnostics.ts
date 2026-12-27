@@ -86,7 +86,8 @@ export function createDiagnostics(options: DiagnosticsOptions) {
     options.checkpoint?.("errors.txt", JSON.stringify(error, null, 2), true);
     const key = `${error.message} ${error.where ?? ""}`;
     trail.trouble(`Unhandled ${error.kind}: ${error.message}${error.where ? ` at ${error.where}` : ""}`);
-    const errorText = (count: number): string => `The app met an error it did not handle${count > 1 ? `, ${count} times` : ""}: ${error.message}${error.where ? ` (${error.where})` : ""}. Settings → Diagnostics has a report to copy.`;
+    const detail = error.where ? `${error.message} (${error.where})` : error.message;
+    const errorText = (count: number): string => `The app met an error it did not handle${count > 1 ? `, ${count} times` : ""}: ${detail}${/[.!?]$/.test(detail) ? "" : "."} Settings → Diagnostics has a report to copy.`;
     const seen = errors.get(key);
     if (!seen) errors.set(key, { error, count: 1, line: options.log.print({ text: errorText(1), tone: "error" }) });
     else { seen.count++; if ((seen.count & (seen.count - 1)) === 0) seen.line.update({ text: errorText(seen.count), tone: "error" }); }
@@ -114,7 +115,7 @@ export function createDiagnostics(options: DiagnosticsOptions) {
       if (disposed) throw new Error("Diagnostics is disposed.");
       for (const stop of runtimeStops.splice(0)) stop();
       trail.step(runtime.describe()); trail.refresh();
-      runtimeStops.push(runtime.onDeviceLost(() => { if (!disposed) log.print({ text: "The GPU stopped drawing for this page: the browser took its device away. The picture returns if the browser gives it back; reloading the page starts again.", tone: "warning" }); }));
+      runtimeStops.push(runtime.onDeviceLost(() => { if (!disposed) log.print({ text: "The GPU stopped drawing for this page. The picture will return if the browser restores the device. You can also reload the page.", tone: "error" }); }));
       runtimeStops.push(runtime.onDeviceRestored(() => { if (!disposed) log.print({ text: "The GPU is drawing for this page again.", tone: "success" }); }));
     },
     /** Host supplies scene/feature wording and transition steps. */

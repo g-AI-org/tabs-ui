@@ -46,7 +46,7 @@ function terminal(options: Parameters<typeof bootTerminal>[0] = {}, base = "/tou
   return plugin;
 }
 const built = (path: string, entry: string) => ({ path, bundle, chunk: bundle[entry] });
-const graphOf = (html: string) => JSON.parse(html.match(/installBootTerminal\(window, (.*)\);\n\}\)\(\);<\/script>/)![1]!) as { base: string; files: [string, number][]; preload?: string[] } | null;
+const graphOf = (html: string) => JSON.parse(html.match(/installBootTerminal\(window, (.*), captureErrors\);/)![1]!) as { base: string; files: [string, number][]; preload?: string[] } | null;
 const headScriptOf = (html: string) => html.match(/<\/style><script>(.*?)<\/script>/)![1]!;
 
 afterEach(() => {
@@ -170,7 +170,8 @@ describe("bootTerminal", () => {
 
     const plugin = terminal({}, "/app/");
     plugin.configureServer(fakeServer);
-    const devPage = `<!doctype html><html><head><meta charset="UTF-8"><script type="module" src="/app/@vite/client"></script><script type="module">import "/app/@react-refresh";</script></head><body><div id="root"></div><script type="module" src="/app/src/main.tsx"></script></body></html>`;
+    const optional = '<script type="module" src="/app/bridge.ts" async data-boot-optional="Agent bridge"></script>';
+    const devPage = `<!doctype html><html><head><meta charset="UTF-8"><script type="module" src="/app/@vite/client"></script><script type="module">import "/app/@react-refresh";</script></head><body><div id="root"></div><script type="module" src="/app/src/main.tsx"></script>${optional}</body></html>`;
 
     // While scanning, app entry module is deferred and Vite internal scripts remain immediate.
     const scanningHtml = plugin.transformIndexHtml.handler(devPage, { path: "/index.html", server: fakeServer });
@@ -179,7 +180,8 @@ describe("bootTerminal", () => {
     expect(scanningHtml).not.toContain(`<script type="module" src="/app/src/main.tsx"></script>`);
     expect(scanningHtml).toContain("Waiting for dev server: scanning project dependencies");
     expect(scanningHtml).toContain("installBootDevStatus");
-    expect(scanningHtml).toContain(`"deferredModules":["/app/src/main.tsx"]`);
+    expect(scanningHtml).not.toContain(optional);
+    expect(scanningHtml).toContain(`"deferredModules":[{"src":"/app/src/main.tsx"},{"src":"/app/bridge.ts","optional":"Agent bridge","async":true}]`);
 
     // JSON status endpoint reflects scanning -> bundling -> ready transitions and recent server errors.
     const callStatus = (url: string) => {
@@ -233,7 +235,19 @@ describe("bootTerminal", () => {
     // Once ready, HTML keeps <script type="module" src="/app/src/main.tsx"> immediate (no deferral).
     const readyHtml = plugin.transformIndexHtml.handler(devPage, { path: "/index.html", server: fakeServer });
     expect(readyHtml).toContain(`<script type="module" src="/app/src/main.tsx"></script>`);
+    expect(readyHtml).toContain(optional);
     expect(readyHtml).not.toContain(`"waiting":true`);
+
+    // Vite also sends browser errors to this same logger. Another tab's
+    // error must not masquerade as a server failure or prevent a retry.
+    for (const message of ["[console.error] Optional module failed", "[Unhandled error] TypeError", "[Unhandled rejection] Error"]) {
+      fakeServer.config.logger.error(message);
+      expect(JSON.parse(callStatus("/app/__foss-earth/dev-status").body).error).toBeNull();
+      expect(errorLogs.at(-1)).toBe(message);
+    }
+    fakeServer.config.logger.error("Cannot transform main.tsx");
+    fakeServer.config.logger.error("[console.error] Optional module failed");
+    expect(JSON.parse(callStatus("/app/__foss-earth/dev-status").body).error).toBe("Cannot transform main.tsx");
 
     // Production builds omit dev status runtime completely.
     const prodHtml = terminal().transformIndexHtml.handler(PAGE, built("/minneapolis/index.html", "assets/minneapolis-1.js"));
