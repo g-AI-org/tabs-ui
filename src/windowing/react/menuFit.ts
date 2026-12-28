@@ -31,7 +31,7 @@ export interface MenuColumns {
  * null where one column fits, or where nothing can be measured yet.
  */
 export function menuColumns(menu: HTMLElement, top: number, bottom: number): MenuColumns | null {
-  const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"], .foss-earth-tab-choice-heading')];
   // The tallest item's height: every row of the grid is as tall as its tallest.
   const itemHeight = Math.max(0, ...items.map(item => item.getBoundingClientRect().height || item.offsetHeight));
   if (items.length < 2 || itemHeight <= 0) return null;

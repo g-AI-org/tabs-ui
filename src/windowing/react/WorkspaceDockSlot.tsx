@@ -175,6 +175,8 @@ export function WorkspaceDockSlot<TabId extends string>(props: WorkspaceDockSlot
   const workspaceOpenTabs = new Set(allWorkspaceOpenTabs(workspaceState));
   const activeTab = slotState.activeTab ?? slotState.tabs[slotState.tabs.length - 1] ?? null;
   const availableTabs = availableTabsFromWorkspace(workspaceState, tabDefinitions);
+  const pickerGroups = tabPicker === "dropdown" && addMenuOpen
+    ? new Map(tabDefinitions.map(tab => [tab.id, tab.pickerGroup])) : undefined;
   const pickerSelected = tabPicker === "tab" && addMenuOpen;
 
   const handleOpenNewTab = () => {
@@ -274,6 +276,7 @@ export function WorkspaceDockSlot<TabId extends string>(props: WorkspaceDockSlot
         open={tabPicker === "dropdown" && addMenuOpen}
         side={side}
         availableTabs={availableTabs}
+        pickerGroups={pickerGroups}
         onOpenChange={tabPicker === "tab" ? (open) => { if (open) handleOpenNewTab(); } : onAddMenuOpenChange}
         onUseNewTab={tabPicker === "dropdown" ? handleUseNewTab : undefined}
         onOpenTab={handleOpenTab}
@@ -329,6 +332,7 @@ export function WorkspaceDockSlot<TabId extends string>(props: WorkspaceDockSlot
             activeTab={pickerSelected ? null : activeTab}
             addMenuOpen={tabPicker === "dropdown" && addMenuOpen}
             availableTabs={availableTabs}
+            pickerGroups={pickerGroups}
             side={side}
             compact={compactWhenCollapsed && slotState.collapsed}
             onSelectTab={handleSelectTab}

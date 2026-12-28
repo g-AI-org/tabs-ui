@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { createPortal } from "react-dom";
 import { useEscapeToClose } from "./useEscapeToClose.js";
 import { fitMenu, menuBottom as menuBottomOf, MENU_EDGE_PX } from "./menuFit.js";
+import { TabChoices } from "./TabChoices.js";
 import { usePresentationHold } from "./presentationHold.js";
 
 /** The scrollbar's thumb never gets narrower than this, however many tabs are open. */
@@ -40,6 +41,7 @@ export interface TabStripProps<TabId extends string> {
   openTabs: readonly TabId[];
   activeTab: TabId | null;
   availableTabs: readonly TabId[];
+  pickerGroups?: ReadonlyMap<TabId, string | undefined>;
   addMenuOpen: boolean;
   side?: "left" | "right";
   compact?: boolean;
@@ -85,6 +87,7 @@ export function TabStrip<TabId extends string>(props: TabStripProps<TabId>) {
     openTabs,
     activeTab,
     availableTabs,
+    pickerGroups,
     addMenuOpen,
     side = "left",
     compact = false,
@@ -376,7 +379,7 @@ export function TabStrip<TabId extends string>(props: TabStripProps<TabId>) {
                 {strings?.allTabsOpenText ?? "All tabs open"}
               </div>
             ) : (
-              availableTabs.map((tabId) => (
+              <TabChoices items={availableTabs} groupOf={id => pickerGroups?.get(id)}>{tabId => (
                 <button
                   key={tabId}
                   type="button"
@@ -392,7 +395,7 @@ export function TabStrip<TabId extends string>(props: TabStripProps<TabId>) {
                 >
                   {getLabel(tabId)}
                 </button>
-              ))
+              )}</TabChoices>
             )}
             {onUseNewTab ? (
               <button

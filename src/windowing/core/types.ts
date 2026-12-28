@@ -18,6 +18,8 @@ export type WindowTabIcon = "image" | "sphere";
 export interface WindowTabDefinition<TabId extends string> {
   id: TabId;
   label: string;
+  /** Heading in the picker and dropdown only. Independent of tab placement and conflicts. */
+  pickerGroup?: string;
   conflictGroup?: string;
   available?: boolean;
   surface?: WindowTabSurface;

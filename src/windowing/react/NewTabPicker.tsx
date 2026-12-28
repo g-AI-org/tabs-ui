@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { ChoiceTrack } from "@g-ai/ui/react";
 import { TAB_PICKER_CHOICES, TAB_PICKER_ID } from "../../settings/uiParameters.js";
 import type { WindowSearchEntry, WindowTabDefinition } from "../core/types.js";
+import { TabChoices } from "./TabChoices.js";
 
 interface NewTabPickerProps<TabId extends string> {
   tabDefinitions: readonly WindowTabDefinition<TabId>[];
@@ -30,7 +31,7 @@ export function NewTabPicker<TabId extends string>({
   const results = useMemo(() => {
     const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return [];
-    const visibleTabs = new Map(selectableTabs.map(tab => [tab.id, tab.label]));
+    const visibleTabs = new Map(selectableTabs.map(tab => [tab.id, tab]));
     const entries: WindowSearchEntry<TabId>[] = [
       ...selectableTabs.map(tab => ({
         id: `tab:${tab.id}`, tabId: tab.id, title: tab.label,
@@ -38,9 +39,12 @@ export function NewTabPicker<TabId extends string>({
       ...searchEntries.filter(entry => visibleTabs.has(entry.tabId)),
     ];
     return entries.map(entry => {
-      const breadcrumb = [visibleTabs.get(entry.tabId), entry.section].filter(Boolean).join(" ");
+      const tab = visibleTabs.get(entry.tabId);
+      const group = tab?.pickerGroup;
+      const initials = group?.split(/\s+/).map(word => word[0]).join("") ?? "";
+      const breadcrumb = [group, group && tab?.label === entry.title ? null : tab?.label, entry.section].filter(Boolean).join(" ");
       const title = entry.title.toLocaleLowerCase();
-      const metadata = `${breadcrumb} ${entry.text ?? ""} ${(entry.keywords ?? []).join(" ")}`.toLocaleLowerCase();
+      const metadata = `${breadcrumb} ${initials} ${entry.text ?? ""} ${(entry.keywords ?? []).join(" ")}`.toLocaleLowerCase();
       if (!words.every(word => `${title} ${metadata}`.includes(word))) return null;
       const score = title === words.join(" ") ? 0
         : title.startsWith(words[0]) ? 1
@@ -130,7 +134,7 @@ export function NewTabPicker<TabId extends string>({
           </svg>
           <span>Search</span>
         </button>}
-        {!(searchExpanded && query.trim()) && selectableTabs.map(tab => {
+        {!(searchExpanded && query.trim()) && <TabChoices items={selectableTabs} groupOf={tab => tab.pickerGroup}>{tab => {
           const isOpen = openTabs.has(tab.id);
           return (
             <button
@@ -145,7 +149,7 @@ export function NewTabPicker<TabId extends string>({
               {getLabel(tab.id)}
             </button>
           );
-        })}
+        }}</TabChoices>}
       </div>
       {onTabPickerChange ? (
         <ChoiceTrack

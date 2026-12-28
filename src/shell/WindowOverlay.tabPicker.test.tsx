@@ -133,6 +133,54 @@ it("parts two joined images while one window shows New tab, and joins them again
   } finally { await unmount(); }
 });
 
+const grouped: readonly WindowTabDefinition<Tab>[] = [
+  { id: "a", label: "Alpha", pickerGroup: "Local tools" },
+  { id: "b", label: "Bravo", pickerGroup: "World" },
+  { id: "c", label: "Charlie", pickerGroup: "Local tools" },
+  { id: "image-a", label: "Hidden", pickerGroup: "Unavailable", available: false },
+];
+
+it("groups the picker without moving existing tabs and searches across groups", async () => {
+  save(["b", "a"], []);
+  const { host, unmount } = await mount({ tabDefinitions: grouped });
+  try {
+    await press(host.querySelector('[aria-label="Open right panel"]'));
+    const labels = () => [...host.querySelectorAll(".foss-earth-tab-choice-heading")].map(e => e.textContent);
+    expect(labels()).toEqual(["Local tools", "World"]);
+    const group = host.querySelector('[role="group"][aria-label="Local tools"]');
+    expect([...group!.querySelectorAll("button")].map(e => e.textContent)).toEqual(["Alpha", "Charlie"]);
+    expect(choice(host, "Alpha")?.getAttribute("data-open")).toBe("true");
+    expect(savedTabs().primary).toEqual(["b", "a"]);
+    await press(choice(host, "Search"));
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const search = (query: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await search("world bravo");
+    expect(host.querySelector('[role="option"]')?.textContent).toContain("Bravo");
+    expect(labels()).toEqual([]);
+    await search("lt charlie");
+    await press(host.querySelector('[role="option"]'));
+    expect(savedTabs()).toMatchObject({ primary: ["b", "a"], secondary: ["c"] });
+  } finally { await unmount(); }
+});
+
+it("only groups selectable, unopened tabs in both dropdown entry points", async () => {
+  save(["b"], []);
+  const { host, unmount } = await mount({ tabPicker: "dropdown", tabDefinitions: grouped });
+  try {
+    for (const selector of ['[aria-label="Open right panel"]', '[aria-label="Open new tab"]']) {
+      await press(host.querySelector(selector));
+      const menu = document.querySelector('[role="menu"]')!;
+      expect([...menu.querySelectorAll(".foss-earth-tab-choice-heading")].map(e => e.textContent)).toEqual(["Local tools"]);
+      expect(menu.querySelector('[data-tab-id="b"]')).toBeNull();
+      await press(menu.querySelector(selector.includes("right") ? '[data-tab-id="a"]' : '[data-tab-id="c"]'));
+    }
+    expect(savedTabs()).toMatchObject({ primary: ["b", "c"], secondary: ["a"] });
+  } finally { await unmount(); }
+});
+
 it("keeps the dropdown as an explicit preference with a way back to New tab", async () => {
   save(["a"], []);
   const onTabPickerChange = vi.fn();
