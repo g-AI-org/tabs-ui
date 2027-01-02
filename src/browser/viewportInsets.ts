@@ -10,8 +10,8 @@ export const DEFAULT_VIEWPORT_INSET_POLICY = Object.freeze({ maxInsetPx: 200, ma
 export interface ViewportInsetPolicy { maxInsetPx: number; maxInsetFraction: number; scaleTolerance: number }
 export interface ViewportInsetsHandle { refresh(): void; dispose(): void }
 export interface PageViewportOptions {
-  /** Opt in only where a 3D/canvas camera owns desktop trackpad pinch zoom. */
-  cameraPinch?: boolean;
+  /** True protects trackpads. Full-page maps with touch controls can also opt in on coarse pointers. */
+  cameraPinch?: boolean | "all-pointers";
   policy?: Readonly<ViewportInsetPolicy>;
 }
 export interface PageViewportHandle extends ViewportInsetsHandle {
@@ -36,14 +36,15 @@ export function trackViewportInsets(target: HTMLElement, view: ViewportInsetsVie
 
 /**
  * Observe a full-page host's visual viewport with a single listener set.
- * Opt into `cameraPinch` only where the camera owns trackpad zoom; touch-first
- * devices always keep their ordinary browser gestures.
+ * Opt into `cameraPinch` where the camera owns trackpad zoom. Touch-first
+ * devices keep ordinary browser gestures unless the host requests all pointers.
  */
 export function trackPageViewport(view: Window, options: PageViewportOptions = {}): PageViewportHandle {
   const policy = options.policy ?? DEFAULT_VIEWPORT_INSET_POLICY;
   validatePolicy(policy);
-  const finePointer = (): boolean => Boolean(view.matchMedia?.("(pointer: fine)").matches);
-  let pinch: CameraPinchGuard | undefined = options.cameraPinch && finePointer() ? guardCameraPinch(view) : undefined;
+  const supportsPinchGuard = (): boolean => options.cameraPinch === "all-pointers"
+    || Boolean(view.matchMedia?.("(pointer: fine)").matches);
+  let pinch: CameraPinchGuard | undefined = options.cameraPinch && supportsPinchGuard() ? guardCameraPinch(view) : undefined;
   let disposed = false;
   const handle = observeViewport(view.document.documentElement, view, policy, () => pinch);
   return {
@@ -51,7 +52,7 @@ export function trackPageViewport(view: Window, options: PageViewportOptions = {
     setCameraPinch(enabled: boolean): void {
       if (disposed) return;
       if (enabled) {
-        if (pinch || !finePointer()) return;
+        if (pinch || !supportsPinchGuard()) return;
         pinch = guardCameraPinch(view);
         handle.refresh();
       } else {

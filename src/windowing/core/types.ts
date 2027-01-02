@@ -20,6 +20,8 @@ export interface WindowTabDefinition<TabId extends string> {
   label: string;
   /** Heading in the picker and dropdown only. Independent of tab placement and conflicts. */
   pickerGroup?: string;
+  /** Optional second heading within pickerGroup, searchable in New tab. */
+  pickerSubgroup?: string;
   conflictGroup?: string;
   available?: boolean;
   surface?: WindowTabSurface;

@@ -42,7 +42,7 @@ export function NewTabPicker<TabId extends string>({
       const tab = visibleTabs.get(entry.tabId);
       const group = tab?.pickerGroup;
       const initials = group?.split(/\s+/).map(word => word[0]).join("") ?? "";
-      const breadcrumb = [group, group && tab?.label === entry.title ? null : tab?.label, entry.section].filter(Boolean).join(" ");
+      const breadcrumb = [group, tab?.pickerSubgroup, group && tab?.label === entry.title ? null : tab?.label, entry.section].filter(Boolean).join(" ");
       const title = entry.title.toLocaleLowerCase();
       const metadata = `${breadcrumb} ${initials} ${entry.text ?? ""} ${(entry.keywords ?? []).join(" ")}`.toLocaleLowerCase();
       if (!words.every(word => `${title} ${metadata}`.includes(word))) return null;
@@ -134,7 +134,7 @@ export function NewTabPicker<TabId extends string>({
           </svg>
           <span>Search</span>
         </button>}
-        {!(searchExpanded && query.trim()) && <TabChoices items={selectableTabs} groupOf={tab => tab.pickerGroup}>{tab => {
+        {!(searchExpanded && query.trim()) && <TabChoices items={selectableTabs} groupOf={tab => tab}>{tab => {
           const isOpen = openTabs.has(tab.id);
           return (
             <button

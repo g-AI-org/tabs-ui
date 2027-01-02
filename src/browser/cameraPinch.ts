@@ -9,7 +9,7 @@ const NON_PASSIVE: AddEventListenerOptions = { passive: false };
 // The canvas and document get first use of a trackpad pinch, including gestures
 // forwarded from the HUD. Cancel any remaining browser zoom at the window.
 function preventPageZoom(event: WheelEvent): void {
-  if (event.ctrlKey && event.cancelable && !event.defaultPrevented) event.preventDefault();
+  if ((event.ctrlKey || event.metaKey) && event.cancelable && !event.defaultPrevented) event.preventDefault();
 }
 
 // Safari emits GestureEvents instead of Ctrl+wheel for macOS trackpad pinches.

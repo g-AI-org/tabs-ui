@@ -170,4 +170,19 @@ describe("trackPageViewport camera pinch", () => {
     expect(document.body.classList.contains(CAMERA_PINCH_CLASS)).toBe(false);
     expect(wheel(true).defaultPrevented).toBe(false);
   });
+
+  it("allows full-screen camera hosts to protect coarse pointers through a stalled pinch", () => {
+    const { viewport, handle } = setup({ fine: false });
+    handle.dispose();
+    const full = trackPageViewport(window, { cameraPinch: "all-pointers" });
+    afterEachCleanup = full.dispose;
+    Object.assign(viewport, { scale: 1.75, offsetTop: 80 });
+    viewport.dispatchEvent(new Event("resize"));
+    expect(document.body.classList.contains(CAMERA_PINCH_CLASS)).toBe(true);
+    expect(wheel(true).defaultPrevented).toBe(true);
+    full.setCameraPinch(false);
+    expect(wheel(true).defaultPrevented).toBe(false);
+    full.setCameraPinch(true);
+    expect(wheel(true).defaultPrevented).toBe(true);
+  });
 });

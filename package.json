@@ -41,6 +41,11 @@
       "types": "./dist/browser/index.d.ts",
       "import": "./dist/browser/index.js"
     },
+    "./viewport": {
+      "source": "./src/browser/viewportInsets.ts",
+      "types": "./dist/browser/viewportInsets.d.ts",
+      "import": "./dist/browser/viewportInsets.js"
+    },
     "./react": {
       "source": "./src/react.ts",
       "types": "./dist/react.d.ts",

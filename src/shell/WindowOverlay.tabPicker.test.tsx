@@ -136,7 +136,7 @@ it("parts two joined images while one window shows New tab, and joins them again
 const grouped: readonly WindowTabDefinition<Tab>[] = [
   { id: "a", label: "Alpha", pickerGroup: "Local tools" },
   { id: "b", label: "Bravo", pickerGroup: "World" },
-  { id: "c", label: "Charlie", pickerGroup: "Local tools" },
+  { id: "c", label: "Charlie", pickerGroup: "Local tools", pickerSubgroup: "Transit" },
   { id: "image-a", label: "Hidden", pickerGroup: "Unavailable", available: false },
 ];
 
@@ -146,8 +146,9 @@ it("groups the picker without moving existing tabs and searches across groups", 
   try {
     await press(host.querySelector('[aria-label="Open right panel"]'));
     const labels = () => [...host.querySelectorAll(".foss-earth-tab-choice-heading")].map(e => e.textContent);
-    expect(labels()).toEqual(["Local tools", "World"]);
+    expect(labels()).toEqual(["Local tools", "Transit", "World"]);
     const group = host.querySelector('[role="group"][aria-label="Local tools"]');
+    expect(group?.querySelector('[role="group"][aria-label="Transit"] button')?.textContent).toBe("Charlie");
     expect([...group!.querySelectorAll("button")].map(e => e.textContent)).toEqual(["Alpha", "Charlie"]);
     expect(choice(host, "Alpha")?.getAttribute("data-open")).toBe("true");
     expect(savedTabs().primary).toEqual(["b", "a"]);
@@ -160,7 +161,7 @@ it("groups the picker without moving existing tabs and searches across groups", 
     await search("world bravo");
     expect(host.querySelector('[role="option"]')?.textContent).toContain("Bravo");
     expect(labels()).toEqual([]);
-    await search("lt charlie");
+    await search("lt transit charlie");
     await press(host.querySelector('[role="option"]'));
     expect(savedTabs()).toMatchObject({ primary: ["b", "a"], secondary: ["c"] });
   } finally { await unmount(); }
@@ -173,7 +174,7 @@ it("only groups selectable, unopened tabs in both dropdown entry points", async 
     for (const selector of ['[aria-label="Open right panel"]', '[aria-label="Open new tab"]']) {
       await press(host.querySelector(selector));
       const menu = document.querySelector('[role="menu"]')!;
-      expect([...menu.querySelectorAll(".foss-earth-tab-choice-heading")].map(e => e.textContent)).toEqual(["Local tools"]);
+      expect([...menu.querySelectorAll(".foss-earth-tab-choice-heading")].map(e => e.textContent)).toEqual(["Local tools", "Transit"]);
       expect(menu.querySelector('[data-tab-id="b"]')).toBeNull();
       await press(menu.querySelector(selector.includes("right") ? '[data-tab-id="a"]' : '[data-tab-id="c"]'));
     }

@@ -176,7 +176,7 @@ export function WorkspaceDockSlot<TabId extends string>(props: WorkspaceDockSlot
   const activeTab = slotState.activeTab ?? slotState.tabs[slotState.tabs.length - 1] ?? null;
   const availableTabs = availableTabsFromWorkspace(workspaceState, tabDefinitions);
   const pickerGroups = tabPicker === "dropdown" && addMenuOpen
-    ? new Map(tabDefinitions.map(tab => [tab.id, tab.pickerGroup])) : undefined;
+    ? new Map(tabDefinitions.map(tab => [tab.id, tab])) : undefined;
   const pickerSelected = tabPicker === "tab" && addMenuOpen;
 
   const handleOpenNewTab = () => {

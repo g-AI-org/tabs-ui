@@ -418,7 +418,7 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
   gap: 3px;
 }
 
-.foss-earth-new-tab-grid > .foss-earth-tab-choice-group {
+.foss-earth-new-tab-grid .foss-earth-tab-choice-group {
   flex: 1 0 100%;
   min-width: 0;
   display: flex;
@@ -427,8 +427,18 @@ html[data-world-edges="flush"] .foss-earth-workspace-slot-launcher-right {
 }
 
 /* Keep every choice in the menu's column-fitting grid. */
-.foss-earth-window-menu > .foss-earth-tab-choice-group {
+.foss-earth-window-menu .foss-earth-tab-choice-group {
   display: contents;
+}
+
+.foss-earth-new-tab-grid .foss-earth-tab-choice-group .foss-earth-tab-choice-group {
+  box-sizing: border-box;
+  padding-inline-start: 9px;
+  border-inline-start: 2px solid rgba(148, 163, 184, 0.4);
+}
+
+.foss-earth-window-menu .foss-earth-tab-choice-group .foss-earth-tab-choice-group .foss-earth-tab-choice-heading {
+  padding-inline-start: calc(20px * var(--ui-padding-scale, 1));
 }
 
 .foss-earth-tab-choice-heading {

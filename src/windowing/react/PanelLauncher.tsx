@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useEscapeToClose } from "./useEscapeToClose.js";
 import { fitMenu, menuBottom as menuBottomOf } from "./menuFit.js";
-import { TabChoices } from "./TabChoices.js";
+import { TabChoices, type PickerGroup } from "./TabChoices.js";
 
 function cx(...parts: Array<string | null | undefined | false>): string {
   return parts.filter(Boolean).join(" ");
@@ -25,7 +25,7 @@ export interface PanelLauncherProps<TabId extends string> {
   open: boolean;
   side?: "left" | "right";
   availableTabs: readonly TabId[];
-  pickerGroups?: ReadonlyMap<TabId, string | undefined>;
+  pickerGroups?: ReadonlyMap<TabId, PickerGroup | undefined>;
   onOpenChange: (open: boolean) => void;
   /** Returns from the opt-in dropdown to the New tab page. */
   onUseNewTab?: () => void;
